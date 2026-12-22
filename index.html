@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Pilotage projets</title>
+<meta name="description" content="Gestion de projets : tâches, Gantt, PERT, Ishikawa et 5 pourquoi. Pour écran de PC.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d5430'/%3E%3Cpath d='M7 10h11M11 16h12M17 22h8' stroke='%23f3eee6' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=1280">
+<meta name="theme-color" content="#E8E1D3">
+<script src="js/police.js"></script>
+<link rel="stylesheet" href="style.css">
+<script src="js/couleurs.js"></script>
+<script>try { Couleurs.dress(JSON.parse(localStorage.getItem('pilotage-moi'))) } catch { Couleurs.dress() }</script>
+</head>
+<body>
+<div id="app">
+  <aside id="nav" aria-label="Menu"></aside>
+  <main id="view" tabindex="-1"><p class="wait"><span>Chargement de vos projets…</span></p></main>
+</div>
+<dialog id="dlg"><div id="dlg-in"></div></dialog>
+<div id="pop" popover="manual" hidden></div>
+<div id="toast" popover="manual" role="status" hidden></div>
+<div id="tip" hidden></div>
+<datalist id="people"></datalist>
+<input type="file" id="file" accept=".json,application/json" hidden aria-label="Fichier de sauvegarde à importer">
+<script src="js/icones.js"></script>
+<script src="js/core.js"></script>
+<script src="js/modeles.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+<script src="js/accueil.js"></script>
+<script src="js/taches.js"></script>
+<script src="js/gantt.js"></script>
+<script src="js/pert.js"></script>
+<script src="js/ishikawa.js"></script>
+<script src="js/pourquoi.js"></script>
+<script src="js/fiche.js"></script>
+<script src="js/outils.js"></script>
+<script src="js/reglages.js"></script>
+<script src="js/export.js"></script>
+<script>App.boot();</script>
+</body>
+</html>
