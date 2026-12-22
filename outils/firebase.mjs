@@ -16,12 +16,14 @@ export function open(config) {
     isLink: href => isSignInWithEmailLink(auth, href),
     signIn: (mail, href) => signInWithEmailLink(auth, mail, href),
     signOut: () => signOut(auth),
+    /* Repère : [secondes, nanosecondes] de l'heure du serveur. Arrondie à la milliseconde, elle ferait relire tout le dernier envoi à chaque ouverture.
+       Un nombre est le repère noté par une version précédente (ou 0 : tout lire). */
     listen(uid, since, change, fail) {
-      let at = since;
-      return onSnapshot(query(col(uid), where('at', '>', Timestamp.fromMillis(since))), { includeMetadataChanges: true }, s => {
+      let at = Array.isArray(since) ? new Timestamp(...since) : Timestamp.fromMillis(since);
+      return onSnapshot(query(col(uid), where('at', '>', at)), { includeMetadataChanges: true }, s => {
         const items = [];
-        s.docChanges().forEach(c => { if (c.type === 'removed' || c.doc.metadata.hasPendingWrites) return; const d = c.doc.data(); items.push(read(d)); at = Math.max(at, Math.floor(d.at?.toMillis() || 0)); });
-        change({ items, at, live: !s.metadata.fromCache });
+        s.docChanges().forEach(c => { if (c.type === 'removed' || c.doc.metadata.hasPendingWrites) return; const d = c.doc.data(); items.push(read(d)); if (d.at && d.at > at) at = d.at; });
+        change({ items, at: [at.seconds, at.nanoseconds], live: !s.metadata.fromCache });
       }, fail);
     },
     /* Le serveur compare les heures avant d'écrire : une version plus récente n'est jamais recouverte */

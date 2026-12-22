@@ -6,7 +6,7 @@ const Synchro = (() => {
   const MARK = 'pilotage-attente/', STATE = 'pilotage-synchro', LOT = 100;
   const mark = (kv, p, m) => kv.setItem(MARK + p, m);
   const marks = kv => { const o = {}; for (let i = 0; i < kv.length; i++) { const k = kv.key(i); if (k?.startsWith(MARK)) o[k.slice(MARK.length)] = +kv.getItem(k); } return o; };
-  /* État de ce PC : on (synchro demandée), uid (compte des projets gardés ici), at (heure du dernier changement reçu) */
+  /* État de ce PC : on (synchro demandée), uid (compte des projets gardés ici), at (repère du dernier changement reçu, noté tel que Firebase le donne) */
   const state = kv => { try { return JSON.parse(kv.getItem(STATE)) || {}; } catch { return {}; } };
   const keep = (kv, part) => kv.setItem(STATE, JSON.stringify({ ...state(kv), ...part }));
   const fits = (kv, uid) => { const s = state(kv); return !s.uid || s.uid === uid; };

@@ -9,11 +9,11 @@ const Compte = (() => {
 
   const on = () => can && !!Synchro.state(kv).on, late = () => Object.keys(Synchro.marks(kv)).length, home = () => location.origin + location.pathname;
   const etat = () => { try { return JSON.parse(kv.getItem(ETAT)) || {}; } catch { return {}; } };
-  const say = s => { const v = JSON.stringify({ s, mail: user?.mail || etat().mail || '' }); if (v !== kv.getItem(ETAT)) { try { kv.setItem(ETAT, v); } catch { } App.paint(); } };
+  const say = s => { const v = JSON.stringify({ s, mail: user?.mail || etat().mail || '' }); if (v !== kv.getItem(ETAT)) { try { kv.setItem(ETAT, v); } catch { } App.status(); } };
 
   /* Firebase, chargé une seule fois, au premier besoin. Prêt quand on sait si quelqu'un est connecté. */
   const lib = () => fire ??= new Promise((ok, ko) => {
-    const s = Object.assign(document.createElement('script'), { src: 'js/firebase.js', onload: () => { const f = Fire.open(CONFIG); f.onUser(u => { user = u; if (free) go(); ok(f); App.paint(); }); }, onerror: () => { fire = null; s.remove(); ko(Object.assign(new Error(), { code: 'auth/network-request-failed' })); } });
+    const s = Object.assign(document.createElement('script'), { src: 'js/firebase.js', onload: () => { const f = Fire.open(CONFIG); f.onUser(u => { user = u; if (free) go(); ok(f); App.status(); }); }, onerror: () => { fire = null; s.remove(); ko(Object.assign(new Error(), { code: 'auth/network-request-failed' })); } });
     document.head.append(s);
   });
 
@@ -86,7 +86,7 @@ const Compte = (() => {
     if (!can) return;
     try { if (Synchro.state(kv).on != null || Synchro.state(kv).uid) Synchro.settle(kv, CONFIG.projectId); } catch { }
     Store.onSave = l => { const t = Date.now(); try { l.forEach(p => Synchro.mark(kv, p, t)); } catch { } job?.kick(); };
-    addEventListener('storage', e => { if (e.key === Synchro.STATE) { apply(); App.paint(); } else if (e.key === ETAT) App.paint(); else if (job && e.newValue && e.key?.startsWith(Synchro.MARK)) job.kick(); });
+    addEventListener('storage', e => { if (e.key === Synchro.STATE) { apply(); App.paint(); } else if (e.key === ETAT) App.status(); else if (job && e.newValue && e.key?.startsWith(Synchro.MARK)) job.kick(); });
     addEventListener('online', () => job?.kick());
     if (/[?&]oobCode=/.test(location.search)) { // retour depuis le lien reçu par e-mail
       link = location.href; history.replaceState(null, '', home() + '#reglages'); App.go({ pid: 'all', view: 'reglages' });

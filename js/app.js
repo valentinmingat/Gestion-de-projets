@@ -210,8 +210,16 @@ const App = (() => {
   let wait = 0, down = false, dating = false;
   const paint = () => { if (!wait) wait = requestAnimationFrame(() => { wait = 0; if (down || dating) wait = -1; else render(); }); };
   const release = () => { if (wait === -1) { wait = 0; paint(); } };
+  /* Seul l'état d'enregistrement ou de synchronisation a changé : le menu suffit, sauf si l'écran en parle (message, réglages) */
+  let told = '', bare = false; // message affiché ; dessin fait avant que la police soit prête, donc textes mal mesurés
+  const FACE = "14px 'IBM Plex Sans'", alarm = () => Store.state !== 'ok' && Store.note || '';
+  function status() {
+    if (wait || down || dating || Store.mode === 'load' || U.view === 'reglages' || alarm() !== told) return paint();
+    morph($('#nav'), side());
+  }
   function render() {
     if (Store.mode === 'load') { const w = $('.wait span'); if (Store.note && w) w.textContent = Store.note; return; }
+    told = alarm(); if (document.fonts && !document.fonts.check(FACE)) bare = true;
     if (U.pid !== 'all' && !cur()) U.pid = 'all';
     if (!Views[U.view]) U.view = 'accueil';
     if (SOLO.includes(U.view) && !cur() && projects().length) U.pid = project(U.last) ? U.last : projects()[0].id;
@@ -489,14 +497,14 @@ const App = (() => {
     try { take(JSON.parse(localStorage.getItem('pilotage-ecran'))); } catch { }
     try { Object.assign(P, okPrefs(JSON.parse(localStorage.getItem('pilotage-moi')) || P)); } catch { }
     U.q = ''; U.sel = ''; classify(); dress(); fromHash(); Store.clean = clean; wire();
-    Store.on(only => { if (!only) rev++; paint(); });
+    Store.on(only => { if (only) return status(); rev++; paint(); });
     Store.boot(); if (window.claude?.use) syncPrefs();
-    document.fonts?.ready.then(() => { if (Store.mode !== 'load') render(); }); // les textes mesurés le sont avec la bonne police
+    document.fonts?.load(FACE).then(() => { if (bare) { bare = false; paint(); } }, () => { }); // les textes mesurés le sont avec la bonne police
     const hot = window.claude?.hot; hot?.snapshot?.(hold); hot?.ready?.(d => { if (d?.U) { back = d; paint(); } });
   }
 
   return {
-    U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, go, href, header, alt, pill, ending, until,
+    U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, status, go, href, header, alt, pill, ending, until,
     projects, tasksOf, groupsOf, project, task, group, planOf, at, cur, scope, nextO, leads, find,
     patchTask, stamp, setProg, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
     crit, quart, tick, adder, quickParse, save, copy, put, boot,
