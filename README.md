@@ -12,8 +12,8 @@ Pour les retrouver sur plusieurs PC : **Réglages**, **Synchronisation**, **Acti
 
 ## Synchronisation
 
-- Elle utilise le projet Firebase du tableau de bord (`dashboard-perso-ee458`) : même compte, mêmes règles d'accès. Rien n'est chargé ni envoyé tant qu'elle n'est pas activée.
-- Rangement : `users/{compte}/apps/pilotage/docs/{type~id}`, un document par projet, groupe, tâche ou analyse. La règle `users/{userId}/{document=**}` du dépôt `Dashboard_perso` les réserve à leur compte. À ce niveau, ils ne déclenchent pas ses fonctions de notification.
+- Elle utilise le projet Firebase `gestion-de-projets-34545` : connexion par lien reçu par e-mail, sans mot de passe. Rien n'est chargé ni envoyé tant qu'elle n'est pas activée.
+- Rangement : `users/{compte}/apps/pilotage/docs/{type~id}`, un document par projet, groupe, tâche ou analyse. Les règles de `firestore.rules`, à publier dans la console Firebase, les réservent à leur compte.
 - Local d'abord : tout marche hors ligne, les modifications partent au retour du réseau. Si deux PC ont modifié le même élément, la modification la plus récente gagne.
 - Code : `js/synchro.js` (règles, testées), `js/compte.js` (connexion et écran), `js/firebase.js` (Firebase, fichier généré).
 - Pour reconstruire `js/firebase.js` après un changement dans `outils/firebase.mjs` :

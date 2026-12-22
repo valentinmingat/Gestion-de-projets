@@ -10,6 +10,8 @@ const Synchro = (() => {
   const state = kv => { try { return JSON.parse(kv.getItem(STATE)) || {}; } catch { return {}; } };
   const keep = (kv, part) => kv.setItem(STATE, JSON.stringify({ ...state(kv), ...part }));
   const fits = (kv, uid) => { const s = state(kv); return !s.uid || s.uid === uid; };
+  /* Projet Firebase utilisé. S'il change, le compte et le repère de l'ancien ne valent plus rien : tout ce que contient ce PC repart. */
+  const settle = (kv, project) => { if (state(kv).project !== project) keep(kv, { project, uid: undefined, at: undefined }); };
   const forget = kv => { Object.keys(marks(kv)).forEach(p => kv.removeItem(MARK + p)); kv.removeItem(STATE); };
 
   /* api.listen(uid, depuis, reçu) et api.send(uid, éléments), qui rend ceux que le serveur a déjà en plus récent.
@@ -63,6 +65,6 @@ const Synchro = (() => {
     say('open'); hear();
     return { kick() { tries = 0; stopWait(timer); if (!off) hear(); send(); }, stop() { on = false; stopWait(timer); stopWait(ear); off?.(); } };
   }
-  return { mark, marks, state, keep, fits, forget, run, STATE, MARK };
+  return { mark, marks, state, keep, fits, settle, forget, run, STATE, MARK };
 })();
 if (typeof module !== 'undefined') module.exports = Synchro;

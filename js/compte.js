@@ -2,8 +2,8 @@
    Rien n'est chargé ni envoyé tant que la synchronisation n'a pas été activée sur ce PC. Le travail lui-même est dans synchro.js. */
 const Compte = (() => {
   const { esc, ico, field, tog, plural, openDlg, closeDlg, toast } = UI, { A, S } = App, kv = localStorage, ETAT = 'pilotage-etat', MAIL = 'pilotage-mail';
-  /* Projet Firebase du tableau de bord. Ces valeurs sont publiques par nature : ce sont les règles Firestore qui protègent les données. */
-  const CONFIG = { apiKey: 'AIzaSyBKNP7yRrFfyZjwQeEHL4BwvyYyWCd1kxI', authDomain: 'dashboard-perso-ee458.firebaseapp.com', projectId: 'dashboard-perso-ee458', storageBucket: 'dashboard-perso-ee458.firebasestorage.app', messagingSenderId: '182580849547', appId: '1:182580849547:web:be8c93253a0820f5ff1d8e' };
+  /* Projet Firebase « Gestion-de-projets ». Ces valeurs sont publiques par nature : ce sont les règles (firestore.rules) qui protègent les données. */
+  const CONFIG = { apiKey: 'AIzaSyBDjBYblERPBY4AzHvr3seOWkuPc7nj9yo', authDomain: 'gestion-de-projets-34545.firebaseapp.com', projectId: 'gestion-de-projets-34545', storageBucket: 'gestion-de-projets-34545.firebasestorage.app', messagingSenderId: '681312847921', appId: '1:681312847921:web:1d31a3546f8a57dcab2d10' };
   const can = !window.claude?.use && /^https?:$/.test(location.protocol);
   let fire = null, user = null, job = null, free = null, queue = null, step = '', err = '', link = '', wait = false;
 
@@ -34,9 +34,9 @@ const Compte = (() => {
   }
 
   /* ---------- Connexion : un lien reçu par e-mail, sans mot de passe ---------- */
-  const WHY = { 'auth/invalid-email': 'Cette adresse n’est pas valide.', 'auth/invalid-action-code': 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.', 'auth/expired-action-code': 'Ce lien a expiré. Demandez-en un nouveau.', 'auth/network-request-failed': 'Firebase est injoignable : réseau coupé, ou accès bloqué par votre entreprise.', 'auth/quota-exceeded': 'Trop de liens demandés aujourd’hui. Réessayez demain.', 'auth/too-many-requests': 'Trop de demandes. Réessayez dans quelques minutes.' };
+  const OFF = 'La connexion par e-mail n’est pas encore activée dans le projet Firebase.', WHY = { 'auth/configuration-not-found': OFF, 'auth/operation-not-allowed': OFF, 'auth/unauthorized-continue-uri': 'L’adresse de ce site n’est pas dans les domaines autorisés du projet Firebase.', 'auth/invalid-email': 'Cette adresse n’est pas valide.', 'auth/invalid-action-code': 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.', 'auth/expired-action-code': 'Ce lien a expiré. Demandez-en un nouveau.', 'auth/network-request-failed': 'Firebase est injoignable : réseau coupé, ou accès bloqué par votre entreprise.', 'auth/quota-exceeded': 'Trop de liens demandés aujourd’hui. Réessayez demain.', 'auth/too-many-requests': 'Trop de demandes. Réessayez dans quelques minutes.' };
   async function tryTo(f) { if (wait) return; wait = true; err = ''; App.paint(); try { await f(await lib()); } catch (e) { err = WHY[e?.code] || 'La connexion a échoué. Réessayez.'; } wait = false; App.render(); }
-  const start = () => { step = ''; Synchro.keep(kv, { on: true }); apply(); if (free) go(); };
+  const start = () => { step = ''; Synchro.keep(kv, { on: true, project: CONFIG.projectId }); apply(); if (free) go(); };
   const enter = (mail, href) => tryTo(async f => {
     if (!f.isLink(href)) { err = 'Ce n’est pas un lien de connexion. Copiez le lien entier depuis l’e-mail.'; return; }
     await f.signIn(mail, href); kv.removeItem(MAIL); link = ''; start(); toast('Connecté. Ce PC se synchronise.');
@@ -53,7 +53,7 @@ const Compte = (() => {
       };
       openDlg({ key: 'sync', title: 'Arrêter la synchronisation', html: () => `<div class="fi"><p>Ce PC n’enverra et ne recevra plus rien. Vos projets restent dans votre compte et sur vos autres PC.</p>
         ${tog('sy-wipe', o.wipe, 'syWipe', 'Retirer aussi les projets de ce PC', o.wipe && late() ? `<span class="bad">Impossible pour l’instant : ${plural(late(), 'modification')} à envoyer d’abord.</span>` : 'Utile sur un PC partagé.')}
-        ${tog('sy-out', o.out, 'syOut', 'Me déconnecter du compte', 'Déconnecte aussi le tableau de bord dans ce navigateur.')}</div>`, foot: () => `<button class="btn" data-a="closeDlg">Annuler</button><button class="btn pri" id="sy-end" data-a="syEnd" ${o.wipe && late() ? 'disabled' : ''}>Arrêter</button>` });
+        ${tog('sy-out', o.out, 'syOut', 'Me déconnecter du compte', 'Il faudra un nouveau lien par e-mail pour revenir.')}</div>`, foot: () => `<button class="btn" data-a="closeDlg">Annuler</button><button class="btn pri" id="sy-end" data-a="syEnd" ${o.wipe && late() ? 'disabled' : ''}>Arrêter</button>` });
     }
   });
   Object.assign(S, {
@@ -70,7 +70,7 @@ const Compte = (() => {
   const sign = () => step === 'confirme' ? `<p class="mut">Confirmez l’adresse qui a reçu le lien.</p>${mail('syConfirm', 'Me connecter')}${bad()}<p>${back()}</p>`
     : step === 'envoye' ? `<p>Lien envoyé à <b>${esc(kv.getItem(MAIL) || '')}</b>. Ouvrez-le dans ce navigateur. Pensez aux indésirables.</p>
       <form class="syf" data-s="syLink">${field('Il s’ouvre dans un autre navigateur ? Collez-le ici', `<input id="sy-link" data-free autocomplete="off" required>`)}<button class="btn" id="sy-ok" ${dis()}>${wait ? 'Un instant…' : 'Me connecter'}</button></form>${bad()}<div class="row syl"><button class="lk" data-a="syMail">Changer d’adresse</button>${back()}</div>`
-      : `<p class="mut">Vous recevez un lien de connexion, sans mot de passe. C’est le même compte que votre tableau de bord.</p>${mail('syMail', 'Recevoir le lien')}${bad()}<p>${back()}</p>`;
+      : `<p class="mut">Vous recevez un lien de connexion, sans mot de passe. Utilisez la même adresse sur tous vos PC.</p>${mail('syMail', 'Recevoir le lien')}${bad()}<p>${back()}</p>`;
   function card() {
     if (!can) return ''; const n = App.projects().length, e = etat(), l = late(), box = s => `<section class="card" id="sy"><h2>Synchronisation</h2>${s}</section>`;
     if (!on()) return box(step === 'pret' ? `<p>Vous êtes connecté avec <b>${esc(user?.mail || '')}</b>.</p><p class="mut">${n ? `${n > 1 ? `Les ${n} projets` : 'Le projet'} de ce PC ${n > 1 ? 'seront copiés' : 'sera copié'} dans votre compte, et ceux du compte arriveront ici.` : 'Les projets de votre compte arriveront ici.'}</p><div class="row"><button class="btn pri" id="sy-go" data-a="syGo">Synchroniser ce PC</button><button class="btn" data-a="syBack">Annuler</button></div>`
@@ -84,6 +84,7 @@ const Compte = (() => {
 
   function boot() {
     if (!can) return;
+    try { if (Synchro.state(kv).on != null || Synchro.state(kv).uid) Synchro.settle(kv, CONFIG.projectId); } catch { }
     Store.onSave = l => { const t = Date.now(); try { l.forEach(p => Synchro.mark(kv, p, t)); } catch { } job?.kick(); };
     addEventListener('storage', e => { if (e.key === Synchro.STATE) { apply(); App.paint(); } else if (e.key === ETAT) App.paint(); else if (job && e.newValue && e.key?.startsWith(Synchro.MARK)) job.kick(); });
     addEventListener('online', () => job?.kick());

@@ -113,3 +113,11 @@ test('hasard : trois PC, coupures et fermetures, tous finissent identiques', asy
     const want = Object.fromEntries(Object.entries(last).filter(([, v]) => v)); l.forEach(x => assert.deepEqual(x.docs, want, 'tirage ' + k));
   }
 });
+test('changement de projet Firebase : tout repart vers le nouveau, rien n’est perdu', async () => {
+  const old = server(), neuf = server(), a = pc(old, 'u1', { 'tasks/t1': T('Usinage') }); await a.start(); a.stop(); S.keep(a.kv, { on: true });
+  a.set('tasks/t2', T('jamais envoyée', 't2')); S.settle(a.kv, 'neuf'); // PC synchronisé avant que le projet soit noté
+  assert.equal(S.fits(a.kv, 'u9'), true); assert.equal(S.state(a.kv).on, true);
+  const b = pc(neuf, 'u9', a.docs); for (let i = 0; i < a.kv.length; i++) b.kv.setItem(a.kv.key(i), a.kv.getItem(a.kv.key(i)));
+  await b.start(); const c = pc(neuf, 'u9'); await c.start(); assert.deepEqual(Object.keys(c.docs).sort(), ['tasks/t1', 'tasks/t2']);
+  const at = S.state(b.kv).at; S.settle(b.kv, 'neuf'); assert.equal(S.state(b.kv).at, at, 'même projet : le repère reste'); assert.equal(S.fits(b.kv, 'u1'), false);
+});
