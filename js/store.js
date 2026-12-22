@@ -4,6 +4,7 @@ const Store = (() => {
   const COLS = ['projects', 'groups', 'tasks', 'fish', 'whys'], KEY = 'pilotage-projets/v1';
   let docs = {}, base = {}, undo = [], redo = [], subs = [], db = null, mode = 'load', state = 'ok', note = '', ro = false;
   const dirty = new Set(), busy = new Set();
+  let onSave = null; // appelé avec les chemins enregistrés dans ce navigateur (synchronisation)
   let timer = 0, lastKey = '', lastAt = 0, wait = 0, pause = false, open = null;
 
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -48,7 +49,7 @@ const Store = (() => {
     if (mode === 'load' || pause) return;
     if (mode === 'local') {
       const ch = merge();
-      try { localStorage.setItem(KEY, JSON.stringify(docs)); dirty.clear(); set('ok'); }
+      try { localStorage.setItem(KEY, JSON.stringify(docs)); const l = [...dirty]; dirty.clear(); onSave?.(l); set('ok'); }
       catch { set('err', 'Le navigateur refuse l’enregistrement. Exportez une sauvegarde avant de fermer la page.'); }
       if (ch) emit();
       return;
@@ -117,6 +118,19 @@ const Store = (() => {
     });
     return ch;
   }
+  /* Synchronisation (compte.js) : ce qui arrive d'un autre PC. Faux si le navigateur refuse de l'enregistrer.
+     Ce qui vient d'être modifié ici et n'est pas encore enregistré est laissé tel quel : il partira à son tour. */
+  function take(items) {
+    let ch = merge(); if (!items.length) { if (ch) emit(); return true; }
+    items.forEach(({ p, v }) => {
+      if (dirty.has(p) || !COLS.includes(p.split('/')[0])) return; const n = v ? clean(p, v) : undefined;
+      if (same(docs[p], n)) return; if (n) docs[p] = n; else delete docs[p]; ch = true;
+    });
+    try { localStorage.setItem(KEY, JSON.stringify(docs)); } catch { return false; }
+    if (ch) emit(); return true;
+  }
+  /* Retire tous les projets de ce navigateur, sans les supprimer du compte */
+  function empty() { clearTimeout(timer); dirty.clear(); docs = {}; undo = []; redo = []; localStorage.setItem(KEY, '{}'); set('ok'); emit(); }
   addEventListener('storage', e => { if (mode === 'local' && e.key === KEY && merge()) emit(); });
   function local(why) {
     try { docs = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { docs = {}; }
@@ -129,7 +143,8 @@ const Store = (() => {
   }
 
   return {
-    uid, commit, pending, boot, KEY, set clean(f) { clean = f; }, set before(f) { before = f; },
+    uid, commit, pending, boot, KEY, set clean(f) { clean = f; }, set before(f) { before = f; }, set onSave(f) { onSave = f; },
+    take, empty, fresh: () => { if (merge()) emit(); },
     get docs() { return docs; }, get mode() { return mode; }, get state() { return state; }, get note() { return note; }, get ro() { return ro; },
     get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; },
     undo: () => step(undo, redo, 'a'), redo: () => step(redo, undo, 'b'),

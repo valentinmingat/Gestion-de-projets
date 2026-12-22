@@ -125,7 +125,7 @@
       return `${App.header({ title: 'Votre premier projet', scoped: false, meta: '<span>Choisissez un point de départ, le planning se dessine à côté.</span>' })}
         <div class="deb"><form id="pf" class="card npl" data-s="newProject">${formBody()}<button class="btn pri" id="j-ok">Créer le projet</button></form>
         <div><section class="card pvx" aria-label="Aperçu">${prevBox()}</section>
-        <section class="panel dem"><h2>Voir avant de se lancer</h2><p>Trois projets fictifs déjà en cours : une ligne d’assemblage, un carter à alléger, un défaut qualité à résoudre.</p><div class="row"><button class="btn pn" id="demo" data-a="demo">${ico('eye', 17)}Ouvrir les exemples</button><button class="lk" data-a="openFile">Reprendre une sauvegarde</button></div></section></div></div>`;
+        <section class="panel dem"><h2>Voir avant de se lancer</h2><p>Trois projets fictifs déjà en cours : une ligne d’assemblage, un carter à alléger, un défaut qualité à résoudre.</p><div class="row"><button class="btn pn" id="demo" data-a="demo">${ico('eye', 17)}Ouvrir les exemples</button><button class="lk" data-a="openFile">Reprendre une sauvegarde</button>${typeof Compte === 'undefined' ? '' : '<button class="lk" id="d-sync" data-a="view" data-id="reglages">Retrouver mes projets d’un autre PC</button>'}</div></section></div></div>`;
     }
   };
 

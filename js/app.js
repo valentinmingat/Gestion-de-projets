@@ -236,8 +236,8 @@ const App = (() => {
   const size = () => innerWidth < 1160 ? 'etroit' : 'large', rail = () => U.rail[size()] ?? size() === 'etroit';
   const href = (v, p = U.pid) => '#' + v + (p === 'all' ? '' : '-' + p);
   const saved = () => {
-    const [i, t, c] = Store.state === 'ro' ? ['lock', 'Lecture seule', ''] : Store.state === 'err' ? ['cloud-off', 'Non enregistré', 'bad'] : Store.state === 'saving' ? ['refresh-cw', 'Enregistrement…', 'on spin'] : Store.mode === 'local' ? ['hard-drive', 'Sur cet appareil', ''] : ['cloud', 'Enregistré', 'on'];
-    return `<span class="sync ${c}" id="sync" title="${esc(Store.note || t)}" role="status">${ico(i, 15)}<span>${t}</span></span>`;
+    const [i, t, c, more] = Store.state === 'ro' ? ['lock', 'Lecture seule', ''] : Store.state === 'err' ? ['cloud-off', 'Non enregistré', 'bad'] : Store.state === 'saving' ? ['refresh-cw', 'Enregistrement…', 'on spin'] : Store.mode === 'local' ? App.badge?.() || ['hard-drive', 'Sur cet appareil', ''] : ['cloud', 'Enregistré', 'on'];
+    return `<span class="sync ${c}" id="sync" title="${esc(Store.note || more || t)}" role="status">${ico(i, 15)}<span>${t}</span></span>`;
   };
   function side() {
     const r = rail(), l = projects(), day = now();
