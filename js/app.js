@@ -284,6 +284,12 @@ const App = (() => {
   /* « Fin le 14 mars 2027, dans 82 jours » ; opt entoure la partie que l'en-tête peut omettre */
   const ending = (p, opt = x => x) => { if (!tasksOf(p.id).length) return 'Aucune tâche pour l’instant'; const e = planOf(p.id).e, n = e - now(); return `Fin le ${D.day(e)}${opt(n > 1 ? `, dans ${n} jours` : n === 1 ? ', demain' : n ? '' : ', aujourd’hui')}`; };
   const until = p => ending(p, x => x && `<span class="opt">${x}</span>`);
+  /* Temps de traversée, à côté de « Chemin critique » : une valeur par projet qui a des tâches */
+  const leadTag = list => {
+    const l = list.map(p => ({ p, n: Core.lead(planOf(p.id)) })).filter(x => x.n != null);
+    return l.length ? `<span class="lead" id="lead" title="Temps de traversée : durée du chemin critique en jours travaillés, attentes comprises">Traversée : ${l.map(({ p, n }) =>
+      `<span class="h-${p.hue}">${list.length > 1 ? `<i class="dot"></i>${esc(p.name)} ` : ''}<b>${dec(n)} j</b></span>`).join(' ')}</span>` : '';
+  };
 
   /* ---------- Morceaux communs : criticité, avancement, coche, ajout ---------- */
   const crit = (id, name) => { const t = task(id); return `<span class="cr h-${project(t.p).hue}" role="group" aria-label="Criticité">${[1, 2, 3].map(c => `<button type="button" id="${name}-${c}" class="c${c}" aria-pressed="${(t.crit || 2) === c}" data-a="crit" data-id="${id}" data-v="${c}"><i></i>${CRIT[c]}</button>`).join('')}</span>`; };
@@ -516,7 +522,7 @@ const App = (() => {
   }
 
   return {
-    U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, status, go, href, header, alt, pill, ending, until,
+    U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, status, go, href, header, alt, pill, ending, until, leadTag,
     projects, tasksOf, groupsOf, project, task, group, planOf, at, cur, scope, nextO, leads, find,
     patchTask, stamp, setProg, setDay, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, durText, durSaid, stepDur, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
     crit, quart, tick, adder, quickParse, save, copy, put, boot,

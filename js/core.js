@@ -401,6 +401,18 @@ const Core = (() => {
     return { xy, routes };
   }
 
-  return { toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, get HPD() { return HPD; }, setDay, level, amount, toDays, typed, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
+  /* Temps de traversée : jours travaillés (fraction comprise) du début du chemin critique à la date de fin, attentes comprises.
+     Un samedi compte quand une tâche du chemin y travaille. */
+  function lead(pl) {
+    const path = pl.list.map(t => pl.map[t.id]).filter(m => m.crit);
+    if (!path.length) return null;
+    const a = Math.min(...path.map(m => m.a)), b = Math.max(...path.map(m => m.b));
+    let n = 0;
+    for (let x = Math.floor(a + E); x < b - E; x++)
+      if (pl.cal.isWork(x) || path.some(m => m.a < x + 1 && m.b > x && m.cal.isWork(x))) n += Math.min(b, x + 1) - Math.max(a, x);
+    return r2(n);
+  }
+
+  return { lead, toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, get HPD() { return HPD; }, setDay, level, amount, toDays, typed, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

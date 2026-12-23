@@ -448,3 +448,19 @@ test('chemin critique : une tâche sans marge qui ne mène pas à la fin n’est
   const pl = C.plan(P(), [T('a', 4), T('b', .5, ['a']), T('c', 5.2)]);
   assert.deepEqual(['a', 'b', 'c'].map(i => pl.map[i].crit), [false, false, true]);
 });
+
+/* ---------- Temps de traversée : la durée du chemin critique, en jours travaillés ---------- */
+test('traversée : du début du chemin critique à la fin, délais et fraction du dernier jour compris', seven(() => {
+  const d = (id, dur, deps) => T(id, dur, deps), h = (id, n, deps) => T(id, n / 7, deps, { u: 'h', hd: 7 }), fs = (id, l) => lk(id, 'FS', l);
+  const l = [d('sablage', 2.5), h('controle', 1.25, ['sablage']), h('reprises', 5.5, ['controle']), d('final', 0, ['reprises']),
+    d('sabAcc', 1, [fs('final', .54)]), d('phosAcc', 1, [fs('sabAcc', 1)]), h('grain', 5, [fs('phosAcc', 3)]), h('jaune', 5, ['grain']), h('fin', 1.5, ['jaune'])];
+  assert.equal(C.lead(C.plan(P({ start: '2027-01-04' }), l)), 12.93); // 12 jours ouvrés du 4 au 19, puis 6 h 30 sur 7 le 20
+}));
+test('traversée : week-ends non comptés, samedi travaillé compté, projet sans tâche', () => {
+  const of = l => C.lead(C.plan(P(), l));
+  assert.equal(of([T('a', 1), T('b', 1, [lk('a', 'FS', 3)])]), 5);
+  assert.equal(of([T('a', 5), T('b', 1, ['a'])]), 6);
+  assert.equal(of([T('a', 4), T('b', 2, ['a'], { we: ['sam'] })]), 6);
+  assert.equal(of([T('x', 5), T('a', 2), T('b', 3, ['a'])]), 5);
+  assert.equal(of([]), null);
+});
