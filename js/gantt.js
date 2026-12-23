@@ -1,7 +1,7 @@
 /* Gantt : tableau à gauche, barres à droite. On déplace, on étire, on relie et on dessine directement sur le planning. */
 {
   const { $, esc, D, ico, ib, plural, val, dec, seg, tog, blank, morph, tip, toast } = UI, { U, Views, A } = App;
-  const HH = 58, RH = 40, ZOOM = { jours: 34, semaines: 14, mois: 4.6 }, iso = Core.toIso, int = Core.toInt;
+  const HH = 58, RH = 40, ZOOM = { jours: 57, semaines: 14, mois: 4.6 }, iso = Core.toIso, int = Core.toInt;
   let G = null, aim = null, from = null, draft = null, moved = false, seen = '';
 
   /* ---------- Lignes affichées et échelle de temps ---------- */
@@ -243,13 +243,13 @@
     U.sel = id; App.render(); App.reveal(id); App.card(id, () => U.view === 'gantt' ? anchor(id) : document.getElementById('n-' + id)); const q = $('#q-name'); q?.focus(); q?.select();
   };
   document.addEventListener('click', e => { const l = e.target.closest?.('#gchart [data-link]'); if (l) { const r = { left: e.clientX, right: e.clientX, top: e.clientY - 6, bottom: e.clientY + 6 }; App.linkPop(() => r, l.dataset.from, l.dataset.to); } });
-  document.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || !e.target.closest?.('#gantt')) return; e.preventDefault(); zoomTo(Math.max(1.2, Math.min(48, G.s.ppd * Math.exp(-e.deltaY * .003))), e.clientX - $('#gantt').getBoundingClientRect().left - G.L); }, { passive: false });
+  document.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || !e.target.closest?.('#gantt')) return; e.preventDefault(); zoomTo(Math.max(1.2, Math.min(96, G.s.ppd * Math.exp(-e.deltaY * .003))), e.clientX - $('#gantt').getBoundingClientRect().left - G.L); }, { passive: false });
   document.addEventListener('focusin', e => { const r = e.target.closest?.('.gl.t'); if (!r || U.view !== 'gantt' || App.ghost) return; if (U.sel !== r.dataset.row) { U.sel = r.dataset.row; App.render(); } App.reveal(r.dataset.row); });
   App.Keys.gantt = e => {
     const id = document.activeElement?.dataset?.bar || U.sel, t = id && App.task(id), k = e.key, d = { ArrowRight: 1, ArrowLeft: -1 }[k];
     if (t && d && !Store.ro) { const m = App.at(id), c = m.cal; if (e.shiftKey) { if (!m.stone) App.patchTask(id, { dur: App.stepDur(App.task(id), m.d, d) }, 'dur' + id); } else App.moveTo(id, c.toDay(c.toIdx(m.s) + d), 'jour' + id); return true; }
     if (t && (k === 'Delete' || k === 'Backspace')) { A.delTask({ dataset: { id } }); return true; }
-    if (k === '+' || k === '=') { zoomTo(Math.min(48, G.s.ppd * 1.4)); return true; } if (k === '-') { zoomTo(Math.max(1.2, G.s.ppd / 1.4)); return true; }
+    if (k === '+' || k === '=') { zoomTo(Math.min(96, G.s.ppd * 1.4)); return true; } if (k === '-') { zoomTo(Math.max(1.2, G.s.ppd / 1.4)); return true; }
     if (k === 't') { A.toToday(); return true; } if (k === 'c') { A.critical(); return true; }
     return false;
   };
