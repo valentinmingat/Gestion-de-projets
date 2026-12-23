@@ -36,7 +36,7 @@
   A.newTask = (b, _e, kind) => {
     if (!App.projects().length) return A.newProject(); if (Store.ro) return toast('Lecture seule : vous ne pouvez pas ajouter de tâche.');
     const p = App.cur() || App.project(b?.dataset.p) || App.project(N?.p) || App.project(U.last) || App.projects()[0], sel = U.sel && App.task(U.sel);
-    N = { k: kind || b?.dataset.k || 'tache', p: p.id, g: b?.dataset.g || (sel?.p === p.id ? sel.g : N?.p === p.id && App.group(N.g) ? N.g : App.groupsOf(p.id).at(-1)?.id || NONE), gn: '', name: '', u: N?.u || 'j', dur: N?.u === 'h' ? 8 : 5, lead: '', crit: '2', after: sel?.p === p.id ? sel.id : AUTO, start: '', txt: '', n: 0 };
+    N = { k: kind || b?.dataset.k || 'tache', p: p.id, g: b?.dataset.g || (sel?.p === p.id ? sel.g : N?.p === p.id && App.group(N.g) ? N.g : App.groupsOf(p.id).at(-1)?.id || NONE), gn: '', name: '', u: N?.u || 'j', dur: N?.u === 'h' ? Core.HPD : 5, lead: '', crit: '2', after: sel?.p === p.id ? sel.id : AUTO, start: '', txt: '', n: 0 };
     openDlg({ key: 'new', again: () => ['newTask', { k: N.k }, N], wide: N.k === 'liste', title: 'Ajouter au planning', html: newForm, foot: newFoot }); $('#n-name,#n-txt')?.focus();
   };
   App.put.newTask = s => { if (N) { Object.assign(N, s); paintDlg(); } };

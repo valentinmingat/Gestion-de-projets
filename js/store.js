@@ -1,7 +1,7 @@
 /* État de l'application : des documents (« tasks/t1 » → objet), un historique pour annuler,
    et l'enregistrement, soit dans la base de l'artifact, soit dans le navigateur si la page est ouverte seule. */
 const Store = (() => {
-  const COLS = ['projects', 'groups', 'tasks', 'fish', 'whys'], KEY = 'pilotage-projets/v1';
+  const COLS = ['projects', 'groups', 'tasks', 'fish', 'whys', 'settings'], KEY = 'pilotage-projets/v1';
   let docs = {}, base = {}, undo = [], redo = [], subs = [], db = null, mode = 'load', state = 'ok', note = '', ro = false;
   const dirty = new Set(), busy = new Set();
   let onSave = null; // appelé avec les chemins enregistrés dans ce navigateur (synchronisation)
@@ -10,7 +10,7 @@ const Store = (() => {
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const flat = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
   const same = (a, b) => flat(a) === flat(b);
-  let clean = (p, v) => v, before = null; // before(api, chemin, partie) : appelé avant chaque modification (partie nulle : suppression)
+  let clean = (p, v) => v, before = null, seal = null; // before(api, chemin, partie) : appelé avant chaque modification (partie nulle : suppression). seal(chemin, document) : complète ce qui s'écrit
   const emit = only => subs.forEach(f => f(only)); // only = seul l'état d'enregistrement a changé
   const set = (s, n = '') => { if (s !== state || n !== note) { state = s; note = n; emit(mode !== 'load' && !ro); } };
 
@@ -25,7 +25,7 @@ const Store = (() => {
     if (ro) { set('ro', 'Lecture seule : vos modifications ne peuvent pas être enregistrées.'); return; }
     if (open) return fn(open);
     const rec = {}, api = {
-      put(path, data) { if (!(path in rec)) rec[path] = { a: docs[path] }; docs[path] = JSON.parse(JSON.stringify(data)); },
+      put(path, data) { if (!(path in rec)) rec[path] = { a: docs[path] }; docs[path] = JSON.parse(JSON.stringify(data)); seal?.(path, docs[path]); },
       patch(path, part) { if (docs[path]) { before?.(api, path, part); api.put(path, { ...docs[path], ...part }); } },
       del(path) { if (docs[path]) { before?.(api, path, null); if (!(path in rec)) rec[path] = { a: docs[path] }; delete docs[path]; } }
     };
@@ -143,7 +143,7 @@ const Store = (() => {
   }
 
   return {
-    uid, commit, pending, boot, KEY, set clean(f) { clean = f; }, set before(f) { before = f; }, set onSave(f) { onSave = f; },
+    uid, commit, pending, boot, KEY, set clean(f) { clean = f; }, set before(f) { before = f; }, set seal(f) { seal = f; }, set onSave(f) { onSave = f; },
     take, empty, fresh: () => { if (merge()) emit(); },
     get docs() { return docs; }, get mode() { return mode; }, get state() { return state; }, get note() { return note; }, get ro() { return ro; },
     get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; },

@@ -60,12 +60,23 @@ const Core = (() => {
      son début qui bouge. Infini : elle est terminée, ou sa fin est passée.
      shift : la tâche passe à n équipes, sa durée et ses estimations changent d'autant. Sans arrondi, pour revenir au point de départ. */
   const teams = t => t.eq === 2 || t.eq === 3 ? t.eq : 1;
-  /* Durée dans l'unité de la tâche : en jours, ou en heures (u = 'h') à raison de 8 h par jour et par équipe. Le planning
-     compte toujours en jours (dur). En heures, c'est la charge : elle ne change pas avec l'horaire. ha rattrape les jours
-     déjà passés d'une tâche commencée, faits sous un autre horaire.
+  /* Durée dans l'unité de la tâche : en jours, ou en heures (u = 'h'). Une journée d'une équipe compte HPD heures : 8, ou 7
+     au choix dans les réglages. Le planning compte toujours en jours (dur) ; hd dit de quelles journées il s'agit. En heures,
+     c'est la charge : elle ne change ni avec l'horaire ni avec la journée. ha rattrape les jours déjà passés d'une tâche
+     commencée, faits sous un autre horaire.
      amount : d jours de la tâche, dans son unité. toDays : l'inverse. typed : ce qu'on tape dans un champ durée. */
-  const HPD = 8, day8 = t => HPD * teams(t), amount = (t, d = t.dur) => t.u === 'h' ? r2(d * day8(t) - (t.ha || 0)) : r2(d);
-  const toDays = (t, v) => t.u === 'h' ? (v + (t.ha || 0)) / day8(t) : v;
+  let HPD = 8;
+  const setDay = h => { HPD = +h === 7 ? 7 : 8; };
+  const dayH = t => HPD * teams(t), amount = (t, d = t.dur) => t.u === 'h' ? r2(d * dayH(t) - (t.ha || 0)) : r2(d);
+  const toDays = (t, v) => t.u === 'h' ? (v + (t.ha || 0)) / dayH(t) : v;
+  /* La tâche exprimée en journées du réglage actuel, ou null si elle l'est déjà. Ses heures restent ; ses jours s'ajustent,
+     sauf si elle est terminée. Sans hd, elle a été saisie en journées de 8 h. */
+  function level(t) {
+    const from = t.hd || 8; if (t.u !== 'h' || from === HPD) return null;
+    const n = teams(t), ha = t.ha || 0, keep = done(t) ? q(t.dur * n * (HPD - from) + ha) : ha, o = { hd: HPD, ha: keep || undefined };
+    ['dur', 'eo', 'em', 'ep'].forEach(k => { if (t[k] > 0) o[k] = q((t[k] * from * n - ha + keep) / (HPD * n)); });
+    return o;
+  }
   function typed(t, s) {
     const m = String(s).trim().replace(/\s+/g, '').replace(',', '.').match(/^(\d+(?:\.\d*)?|\.\d+)(h|heures?|j|jours?)?$/i), v = m && r2(+m[1]);
     if (!(v > 0)) return null; const u = m[2] ? /^h/i.test(m[2]) ? 'h' : undefined : t.u;
@@ -78,8 +89,8 @@ const Core = (() => {
   function shift(t, n, past = 0) {
     const by = v => { const x = v > past ? past + (v - past) * teams(t) / n : v; return Math.abs(x - q(x)) < 1e-12 ? q(x) : x; }, o = { eq: n > 1 ? n : undefined, dur: Math.min(999, by(t.dur || 1)) };
     ['eo', 'em', 'ep'].forEach(k => { if (t[k] > 0) o[k] = by(t[k]); });
-    const done8 = Math.min(past, t.dur || 1);
-    if (t.u === 'h' && done8 > 0) o.ha = r2((t.ha || 0) + HPD * done8 * (n - teams(t))) || undefined;
+    const gone = Math.min(past, t.dur || 1);
+    if (t.u === 'h' && gone > 0) o.ha = r2((t.ha || 0) + HPD * gone * (n - teams(t))) || undefined;
     return o;
   }
   /* Début imposé par un lien à une tâche de calendrier c et de durée d ; p : la tâche qui précède */
@@ -366,6 +377,6 @@ const Core = (() => {
     return { xy, routes };
   }
 
-  return { toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, HPD, amount, toDays, typed, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
+  return { toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, get HPD() { return HPD; }, setDay, level, amount, toDays, typed, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

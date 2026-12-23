@@ -75,6 +75,13 @@ const App = (() => {
     const [col, id] = path.split('/'); if (col === 'tasks' ? part && !Object.keys(part).some(k => /^(start|dur|deps|type|we)$/.test(k)) : col !== 'projects' || !part || !Object.keys(part).some(k => /^(start|days|hol)$/.test(k))) return;
     settle(s, col === 'tasks' ? task(id).p : id);
   };
+  /* Durées en heures : une journée compte 8 h, ou 7 au choix (réglage fait ici ou sur un autre PC). Une tâche saisie sous
+     l'autre journée est ramenée à celle-ci, ses heures intactes ; chaque tâche en heures dit à quelle journée elle obéit (hd). */
+  const level = () => { Core.setDay(Store.get('settings/app')?.hpd); Store.list('tasks').forEach(t => { const part = Core.level(t); if (part) Object.assign(t, part); }); };
+  Store.seal = (path, v) => { if (!path.startsWith('tasks/')) return; if (v.u === 'h') v.hd ||= Core.HPD; else delete v.hd; };
+  function setDay(h) {
+    Store.commit(s => { s.put('settings/app', { id: 'app', hpd: h }); Core.setDay(h); Store.list('tasks').forEach(t => { const part = Core.level(t); if (part) s.patch('tasks/' + t.id, part); }); });
+  }
   const stamp = (t, v) => ({ prog: v, upd: iso(now()), fin: v >= 100 ? t.fin || iso(now()) : undefined, ...(v >= 100 ? { blocked: false } : {}) });
   function setProg(id, v, k) {
     const t = task(id), was = t && Core.done(t); if (!t) return; patchTask(id, stamp(t, v), k);
@@ -315,11 +322,13 @@ const App = (() => {
     try {
       const j = JSON.parse(await file.text()), d = j.docs || {}, ok = Object.entries(d).filter(([p, v]) => /^(projects|groups|tasks|fish|whys)\/[\w-]+$/.test(p) && v && typeof v === 'object' && p.endsWith('/' + v.id)), n = ok.filter(([p]) => p.startsWith('projects/')).length;
       if (!n) return toast('Ce fichier ne contient aucun projet. Choisissez une sauvegarde exportée depuis cette page.');
-      Store.commit(s => ok.forEach(([p, v]) => s.put(p, clean(p, v)))); go({ pid: 'all', view: 'accueil' }); toast(plural(n, 'projet importé', 'projets importés'), true);
+      const set = !Store.get('settings/app') && d['settings/app']; // la journée de la sauvegarde, si aucune n'a été choisie ici
+      Store.commit(s => { if (set) s.put('settings/app', clean('settings/app', set)); ok.forEach(([p, v]) => s.put(p, clean(p, v))); }); go({ pid: 'all', view: 'accueil' }); toast(plural(n, 'projet importé', 'projets importés'), true);
     } catch { toast('Ce fichier est illisible. Choisissez une sauvegarde .json exportée depuis cette page.'); }
   }
   /* Un document importé ou partagé peut avoir été modifié ailleurs : chaque champ reprend sa forme attendue */
   function clean(path, v) {
+    if (path.startsWith('settings/')) return { id: v.id, hpd: +v.hpd === 7 ? 7 : 8 };
     const day = x => /^\d{4}-\d\d-\d\d$/.test(x) ? x : undefined, id = x => /^[\w-]+$/.test(x || '') ? x : undefined, nb = (x, d) => Number.isFinite(+x) ? +x : d, arr = x => Array.isArray(x) ? x : [], str = x => String(x ?? '');
     const o = { ...v, id: v.id, o: nb(v.o, 1) }, notes = arr(v.notes).map(n => ({ id: id(n.id) || Store.uid(), d: day(n.d) || iso(now()), t: str(n.t) }));
     if (!path.startsWith('projects/')) o.p = id(v.p);
@@ -328,7 +337,7 @@ const App = (() => {
       Object.assign(o, { name: str(v.name), code: str(v.code), lead: str(v.lead), desc: str(v.desc), hue: Couleurs.HUES[v.hue] ? v.hue : 'bleu', start: day(v.start) || iso(now()), target: day(v.target), days: [5, 6, 7].includes(+v.days) ? +v.days : 5, notes, base: bt && day(b.d) && day(b.e) ? { d: b.d, e: b.e, t: bt } : undefined });
     }
     if (path.startsWith('groups/')) Object.assign(o, { name: str(v.name), notes });
-    if (path.startsWith('tasks/')) Object.assign(o, { g: id(v.g), name: str(v.name), lead: str(v.lead), type: v.type === 'jalon' ? 'jalon' : 'tache', dur: nb(v.dur, 5), u: v.u === 'h' ? 'h' : undefined, ha: nb(v.ha) || undefined, crit: [1, 2, 3].includes(+v.crit) ? +v.crit : 2, prog: Math.max(0, Math.min(100, nb(v.prog, 0))), blocked: !!v.blocked, start: day(v.start), due: day(v.due), upd: day(v.upd), fin: day(v.fin), notes, px: v.px == null ? undefined : nb(v.px, 0), py: v.py == null ? undefined : nb(v.py, 0), eo: nb(v.eo), em: nb(v.em), ep: nb(v.ep), we: arr(v.we).includes('sam') ? ['sam'] : undefined, eq: [2, 3].includes(+v.eq) ? +v.eq : undefined, deps: arr(v.deps).filter(l => id(l?.id)).map(l => ({ id: l.id, type: Core.TYPES[l.type] ? l.type : 'FS', lag: nb(l.lag, 0) })) });
+    if (path.startsWith('tasks/')) Object.assign(o, { g: id(v.g), name: str(v.name), lead: str(v.lead), type: v.type === 'jalon' ? 'jalon' : 'tache', dur: nb(v.dur, 5), u: v.u === 'h' ? 'h' : undefined, hd: v.u === 'h' ? (+v.hd === 7 ? 7 : 8) : undefined, ha: nb(v.ha) || undefined, crit: [1, 2, 3].includes(+v.crit) ? +v.crit : 2, prog: Math.max(0, Math.min(100, nb(v.prog, 0))), blocked: !!v.blocked, start: day(v.start), due: day(v.due), upd: day(v.upd), fin: day(v.fin), notes, px: v.px == null ? undefined : nb(v.px, 0), py: v.py == null ? undefined : nb(v.py, 0), eo: nb(v.eo), em: nb(v.em), ep: nb(v.ep), we: arr(v.we).includes('sam') ? ['sam'] : undefined, eq: [2, 3].includes(+v.eq) ? +v.eq : undefined, deps: arr(v.deps).filter(l => id(l?.id)).map(l => ({ id: l.id, type: Core.TYPES[l.type] ? l.type : 'FS', lag: nb(l.lag, 0) })) });
     if (path.startsWith('fish/')) Object.assign(o, { effect: str(v.effect), causes: arr(v.causes).filter(c => id(c?.id)).map(c => ({ id: c.id, up: id(c.up) || null, m: str(c.m), t: str(c.t), st: ['oui', 'non'].includes(c.st) ? c.st : '', task: id(c.task) })) });
     if (path.startsWith('whys/')) Object.assign(o, { problem: str(v.problem), from: id(v.from), nodes: arr(v.nodes).filter(n => id(n?.id)).map(n => ({ id: n.id, up: id(n.up) || null, t: str(n.t), root: !!n.root, task: id(n.task) })) });
     return o;
@@ -500,7 +509,7 @@ const App = (() => {
     try { take(JSON.parse(localStorage.getItem('pilotage-ecran'))); } catch { }
     try { Object.assign(P, okPrefs(JSON.parse(localStorage.getItem('pilotage-moi')) || P)); } catch { }
     U.q = ''; U.sel = ''; classify(); dress(); fromHash(); Store.clean = clean; wire();
-    Store.on(only => { if (only) return status(); rev++; paint(); });
+    Store.on(only => { if (only) return status(); level(); rev++; paint(); });
     Store.boot(); if (window.claude?.use) syncPrefs();
     document.fonts?.load(FACE).then(() => { if (bare) { bare = false; paint(); } }, () => { }); // les textes mesurés le sont avec la bonne police
     const hot = window.claude?.hot; hot?.snapshot?.(hold); hot?.ready?.(d => { if (d?.U) { back = d; paint(); } });
@@ -509,7 +518,7 @@ const App = (() => {
   return {
     U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, status, go, href, header, alt, pill, ending, until,
     projects, tasksOf, groupsOf, project, task, group, planOf, at, cur, scope, nextO, leads, find,
-    patchTask, stamp, setProg, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, durText, durSaid, stepDur, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
+    patchTask, stamp, setProg, setDay, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, durText, durSaid, stepDur, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
     crit, quart, tick, adder, quickParse, save, copy, put, boot,
     set ghost(v) { ghost = v; }, get ghost() { return ghost; }, get down() { return down; }
   };

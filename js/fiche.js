@@ -13,7 +13,7 @@
   const clock = h => { const n = Math.round(h * 60); return `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`; };
   function length(t, m, k) {
     const h = t.u === 'h', v = Core.amount(t, m.d);
-    return `<div class="fd"><span>Durée, ${h ? 'heures' : App.days(t)}</span>${stepper(t.id, k, v, h)}${seg(k + '-u', [['j', 'Jours'], ['h', 'Heures']], h ? 'h' : 'j', 'unit', 'Unité de la durée', 'wide', `data-id="${t.id}"`)}${h ? `<small>${v % 1 ? `Soit ${clock(v)}. ` : ''}8 h par jour et par équipe.</small>` : ''}</div>`;
+    return `<div class="fd"><span>Durée, ${h ? 'heures' : App.days(t)}</span>${stepper(t.id, k, v, h)}${seg(k + '-u', [['j', 'Jours'], ['h', 'Heures']], h ? 'h' : 'j', 'unit', 'Unité de la durée', 'wide', `data-id="${t.id}"`)}${h ? `<small>${v % 1 ? `Soit ${clock(v)}. ` : ''}${Core.HPD} h par jour et par équipe.</small>` : ''}</div>`;
   }
   /* Samedi travaillé, proposé quand la semaine du projet s'arrête le vendredi */
   const satTog = (t, id) => (App.project(t.p).days || 5) < 6 ? tog(id, Core.sat(t), 'sat', 'Travail le samedi', '', `data-id="${t.id}"`) : '';

@@ -341,3 +341,47 @@ test('heures : une chaîne de petites durées garde des marges exactement nulles
     assert.deepEqual(l.filter(t => pl.map[t.id].slack !== 0).map(t => [t.id, pl.map[t.id].slack]), [], `${h} h en ${eq} équipes`);
   }
 });
+
+/* ---------- Journée de 7 h ou de 8 h, au choix dans les réglages ---------- */
+const seven = fn => () => { C.setDay(7); try { fn(); } finally { C.setDay(8); } };
+test('journée : 8 h par défaut, 7 h au choix, toute autre valeur vaut 8', () => {
+  assert.equal(C.HPD, 8);
+  for (const [v, h] of [[7, 7], ['7', 7], [8, 8], [12, 8], [undefined, 8], [0, 8]]) { C.setDay(v); assert.equal(C.HPD, h, String(v)); }
+});
+test('journée de 7 h : saisie, lecture et planning comptent 7 h par équipe', seven(() => {
+  assert.equal(C.toDays({ u: 'h' }, 7), 1);
+  assert.equal(C.amount({ u: 'h', dur: 1 }), 7);
+  assert.equal(C.amount({ u: 'h', dur: 1, eq: 2 }), 14);
+  assert.equal(C.parse('Usinage 14h').dur, 2);
+  assert.equal(C.parseList('Tâche\tDurée (h)\nPerçage\t3,5')[0].dur, .5);
+  assert.equal(C.typed({ dur: 1 }, '21h').dur, 3);
+  const pl = C.plan(P(), [T('a', 14 / 7, [], { u: 'h', hd: 7 })]);
+  assert.deepEqual(span(pl, 'a'), ['2026-01-05', '2026-01-06']);
+}));
+test('journée de 7 h : les heures déjà saisies restent, les jours s’ajustent, et retour sans perte', () => {
+  const t = { id: 'a', type: 'tache', dur: 2, u: 'h', eo: 1, em: 2, ep: 3 }; // saisie en journées de 8 h : 16 h
+  C.setDay(7); const x = { ...t, ...C.level(t) };
+  try {
+    assert.equal(x.hd, 7); assert.ok(Math.abs(x.dur - 16 / 7) < 1e-8, String(x.dur));
+    assert.deepEqual([C.amount(x), C.amount(x, x.eo), C.amount(x, x.em), C.amount(x, x.ep)], [16, 8, 16, 24]);
+    assert.equal(C.level(x), null);
+  } finally { C.setDay(8); }
+  const back = { ...x, ...C.level(x) };
+  assert.ok(Math.abs(back.dur - 2) < 1e-8 && Math.abs(back.em - 2) < 1e-8, String(back.dur)); assert.equal(C.amount(back), 16);
+});
+test('journée de 7 h : une tâche terminée garde ses jours et ses heures', () => {
+  const t = { id: 'a', type: 'tache', dur: 2, u: 'h', prog: 100 };
+  C.setDay(7); const x = { ...t, ...C.level(t) };
+  try { assert.deepEqual([x.dur, x.hd, C.amount(x)], [2, 7, 16]); } finally { C.setDay(8); }
+  const back = { ...x, ...C.level(x) };
+  assert.deepEqual([back.dur, back.hd, back.ha, C.amount(back)], [2, 8, undefined, 16]);
+});
+test('journée de 7 h : après un changement d’horaire en cours de tâche, les heures restent', () => {
+  const t = H('a', 80), two = { ...t, ...C.shift(t, 2, 4) };
+  C.setDay(7);
+  try { const x = { ...two, ...C.level(two) }; assert.equal(C.amount(x), 80); assert.ok(x.dur > two.dur); } finally { C.setDay(8); }
+});
+test('journée de 7 h : les tâches en jours et les jalons ne changent pas', seven(() => {
+  assert.equal(C.level({ type: 'tache', dur: 5 }), null);
+  assert.equal(C.level({ type: 'jalon', dur: 0 }), null);
+}));
