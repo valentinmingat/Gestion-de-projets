@@ -1,7 +1,7 @@
 /* Gantt : tableau à gauche, barres à droite. On déplace, on étire, on relie et on dessine directement sur le planning. */
 {
   const { $, esc, D, ico, ib, plural, val, dec, seg, tog, blank, morph, tip, toast } = UI, { U, Views, A } = App;
-  const HH = 58, RH = 40, ZOOM = { jours: 57, semaines: 14, mois: 4.6 }, iso = Core.toIso, int = Core.toInt;
+  const HH = 58, RH = 40, ZOOM = { jours: 100, semaines: 14, mois: 4.6 }, iso = Core.toIso, int = Core.toInt;
   let G = null, aim = null, from = null, draft = null, moved = false, seen = '';
 
   /* ---------- Lignes affichées et échelle de temps ---------- */
@@ -51,10 +51,8 @@
 
   /* ---------- Géométrie des barres et des liens ---------- */
   const TINY = 26; // en dessous, une barre n'a pas la place de ses poignées
-  /* Une barre part du début de la colonne de son premier jour, même si la tâche démarre en cours de journée : sinon elle semble
-     commencer le lendemain. Sa fin reste à l'heure exacte ; un jalon reste à son instant. */
-  const begin = m => m.stone ? m.a : m.s;
-  const box = (r, s, h = RH) => { const a = s.x(begin(r.m)), y = r.y + h / 2; return r.m.stone ? { x1: a - 10, x2: a + 10, y, c: a } : { x1: a + 1, x2: Math.max(a + 8, s.x(r.m.b) - 1), y }; };
+  /* Une barre va de l'instant où la tâche commence à celui où elle finit : sa largeur suit sa durée (hors jours chômés) */
+  const box = (r, s, h = RH) => { const a = s.x(r.m.a), y = r.y + h / 2; return r.m.stone ? { x1: a - 10, x2: a + 10, y, c: a } : { x1: a + 1, x2: Math.max(a + 8, s.x(r.m.b) - 1), y }; };
   /* Un lien sort du bord s1 (1 = droite, -1 = gauche) et arrive au bord s2 */
   function wire(x1, y1, s1, x2, y2, s2, h) {
     const g = 9, a = x1 + s1 * g, b = x2 + s2 * (g + 3), mid = y1 + (Math.sign(y2 - y1) || 1) * h / 2, end = x2 + s2 * 2;
@@ -84,7 +82,8 @@
   function chart(rows, s) {
     const h = RH, H = rows.length * h, o = [], crit = U.crit;
     if (s.ppd >= 5) { const cal = rows[0].pl.cal; let run = null; for (let n = s.a; n <= s.b; n++) { const off = n < s.b && !cal.isWork(n); if (off && run == null) run = n; if (!off && run != null) { const x = s.x(run), w = Math.min(s.W, s.x(n)) - x; if (w > 0) o.push(`<i class="off" data-key="o${run}" style="left:${px(x)}px;width:${px(w)}px"></i>`); run = null; } } }
-    else months(s.a, s.b).forEach(n => { if (s.x(n) > 0 && s.x(n) < s.W - 1) o.push(`<i class="off ml" data-key="m${n}" style="left:${px(s.x(n))}px"></i>`); });
+    if (s.ppd >= 40) for (let n = s.a + 1; n < s.b; n++) o.push(`<i class="off ml" data-key="dl${n}" style="left:${px(s.x(n))}px"></i>`); // colonnes larges : un trait par jour
+    if (s.ppd < 5) months(s.a, s.b).forEach(n => { if (s.x(n) > 0 && s.x(n) < s.W - 1) o.push(`<i class="off ml" data-key="m${n}" style="left:${px(s.x(n))}px"></i>`); });
     rows.forEach(r => { if (r.k === 'p' || r.k === 'g') o.push(`<i class="band ${r.k}" data-key="r${r.key}" style="top:${r.y}px"></i>`); if (r.k === 't' && r.id === U.sel) o.push(`<i class="band on h-${r.p.hue}" data-key="sel" style="top:${r.y}px"></i>`); });
     if (s.ppd >= 5) rows.forEach(r => extra(r).forEach(([a, n]) => o.push(`<i class="wee h-${r.p.hue}" data-key="w${r.id + a}" style="left:${px(s.x(a))}px;width:${px(n * s.ppd)}px;top:${r.y}px"></i>`)));
     if (s.now >= s.a && s.now <= s.b) o.push(`<i class="now" data-key="now" style="left:${px(s.x(s.now) + s.ppd / 2)}px"></i>`);
@@ -94,7 +93,7 @@
       const y = r.y + h / 2;
       if (r.k === 'a') return o.push(`<div class="draw" data-key="d${r.id}" data-draw="${r.id}" data-p="${r.p.id}" style="top:${r.y}px"><span>Tracez une barre ici pour ajouter une tâche</span></div>`);
       if (r.k !== 't') {
-        if (!r.l.length) return; const ms = r.l.map(t => r.pl.map[t.id]), x1 = s.x(Math.min(...ms.map(begin))), w = Math.max(8, s.x(Math.max(...ms.map(m => m.b))) - x1), pr = Core.progress(r.l, r.pl, s.now), far = r.shut && r.l.some(t => t.type === 'jalon' && s.x(r.pl.map[t.id].a) > x1 + w - 10);
+        if (!r.l.length) return; const ms = r.l.map(t => r.pl.map[t.id]), x1 = s.x(Math.min(...ms.map(m => m.a))), w = Math.max(8, s.x(Math.max(...ms.map(m => m.b))) - x1), pr = Core.progress(r.l, r.pl, s.now), far = r.shut && r.l.some(t => t.type === 'jalon' && s.x(r.pl.map[t.id].a) > x1 + w - 10);
         o.push(`<div class="sum ${r.k}${far ? ' far' : ''} h-${r.p.hue}" data-key="s${r.key}" style="transform:translate(${px(x1)}px,${y}px);width:${px(w)}px"><u style="width:${pr.real}%"></u><b>${pr.real} %</b></div>`);
         if (r.shut) r.l.filter(t => t.type === 'jalon').forEach(t => { const m = r.pl.map[t.id], x = s.x(m.a); o.push(`<button class="dm h-${r.p.hue} c3${Core.done(t) ? ' ok' : ''}" id="dm-${t.id}" style="transform:translate(${px(x)}px,${y}px)" data-a="card" data-id="${t.id}" title="${esc(t.name)}, ${D.full(m.e)}" aria-label="Jalon ${esc(t.name)}, ${D.full(m.e)}"></button>`); });
         return;
@@ -243,13 +242,13 @@
     U.sel = id; App.render(); App.reveal(id); App.card(id, () => U.view === 'gantt' ? anchor(id) : document.getElementById('n-' + id)); const q = $('#q-name'); q?.focus(); q?.select();
   };
   document.addEventListener('click', e => { const l = e.target.closest?.('#gchart [data-link]'); if (l) { const r = { left: e.clientX, right: e.clientX, top: e.clientY - 6, bottom: e.clientY + 6 }; App.linkPop(() => r, l.dataset.from, l.dataset.to); } });
-  document.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || !e.target.closest?.('#gantt')) return; e.preventDefault(); zoomTo(Math.max(1.2, Math.min(96, G.s.ppd * Math.exp(-e.deltaY * .003))), e.clientX - $('#gantt').getBoundingClientRect().left - G.L); }, { passive: false });
+  document.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || !e.target.closest?.('#gantt')) return; e.preventDefault(); zoomTo(Math.max(1.2, Math.min(200, G.s.ppd * Math.exp(-e.deltaY * .003))), e.clientX - $('#gantt').getBoundingClientRect().left - G.L); }, { passive: false });
   document.addEventListener('focusin', e => { const r = e.target.closest?.('.gl.t'); if (!r || U.view !== 'gantt' || App.ghost) return; if (U.sel !== r.dataset.row) { U.sel = r.dataset.row; App.render(); } App.reveal(r.dataset.row); });
   App.Keys.gantt = e => {
     const id = document.activeElement?.dataset?.bar || U.sel, t = id && App.task(id), k = e.key, d = { ArrowRight: 1, ArrowLeft: -1 }[k];
     if (t && d && !Store.ro) { const m = App.at(id), c = m.cal; if (e.shiftKey) { if (!m.stone) App.patchTask(id, { dur: App.stepDur(App.task(id), m.d, d) }, 'dur' + id); } else App.moveTo(id, c.toDay(c.toIdx(m.s) + d), 'jour' + id); return true; }
     if (t && (k === 'Delete' || k === 'Backspace')) { A.delTask({ dataset: { id } }); return true; }
-    if (k === '+' || k === '=') { zoomTo(Math.min(96, G.s.ppd * 1.4)); return true; } if (k === '-') { zoomTo(Math.max(1.2, G.s.ppd / 1.4)); return true; }
+    if (k === '+' || k === '=') { zoomTo(Math.min(200, G.s.ppd * 1.4)); return true; } if (k === '-') { zoomTo(Math.max(1.2, G.s.ppd / 1.4)); return true; }
     if (k === 't') { A.toToday(); return true; } if (k === 'c') { A.critical(); return true; }
     return false;
   };
@@ -270,7 +269,7 @@
         links(rows, s, h).forEach(l => { const c = U.crit && l.hot ? v.danger : v['line-strong']; o.push(`<g transform="translate(${W0} ${y0})" fill="none" opacity="${U.crit && !l.hot ? .4 : 1}"><path d="${l.d}" stroke="${c}" stroke-width="${U.crit && l.hot ? 2 : 1.3}"/><path d="${l.h}" fill="${c}"/></g>`); });
         if (s.now >= s.a && s.now <= s.b) { const x = W0 + s.x(s.now) + s.ppd / 2; o.push(`<path d="M${px(x)} ${y0 - 4}V${y0 + H}" stroke="${v.accent}" stroke-width="2"/>`); }
         rows.forEach(r => {
-          const q = K.hue(r.p.hue), y = y0 + r.y + h / 2; if (r.k !== 't') { if (!r.l.length) return; const ms = r.l.map(t => r.pl.map[t.id]), x1 = W0 + s.x(Math.min(...ms.map(begin))), w = Math.max(8, s.x(Math.max(...ms.map(m => m.b))) - (x1 - W0)), pr = Core.progress(r.l, r.pl, s.now).real, t = r.k === 'p' ? 10 : 6; o.push(`<rect x="${px(x1)}" y="${y - t / 2}" width="${px(w)}" height="${t}" rx="${t / 2}" fill="${q.soft}" stroke="${q.line}" stroke-width=".75"/><rect x="${px(x1)}" y="${y - t / 2}" width="${px(w * pr / 100)}" height="${t}" rx="${t / 2}" fill="${q.line}"/>`, tx(x1 + w + 10, y + 5, pr + ' %', '', 's')); if (r.shut) r.l.filter(x => x.type === 'jalon').forEach(x => { const c = W0 + s.x(r.pl.map[x.id].a); o.push(`<path d="M${px(c)} ${y - 8}l8 8-8 8-8-8z" fill="${q[3]}" stroke="${v.card}" stroke-width="1.5"/>`); }); return; }
+          const q = K.hue(r.p.hue), y = y0 + r.y + h / 2; if (r.k !== 't') { if (!r.l.length) return; const ms = r.l.map(t => r.pl.map[t.id]), x1 = W0 + s.x(Math.min(...ms.map(m => m.a))), w = Math.max(8, s.x(Math.max(...ms.map(m => m.b))) - (x1 - W0)), pr = Core.progress(r.l, r.pl, s.now).real, t = r.k === 'p' ? 10 : 6; o.push(`<rect x="${px(x1)}" y="${y - t / 2}" width="${px(w)}" height="${t}" rx="${t / 2}" fill="${q.soft}" stroke="${q.line}" stroke-width=".75"/><rect x="${px(x1)}" y="${y - t / 2}" width="${px(w * pr / 100)}" height="${t}" rx="${t / 2}" fill="${q.line}"/>`, tx(x1 + w + 10, y + 5, pr + ' %', '', 's')); if (r.shut) r.l.filter(x => x.type === 'jalon').forEach(x => { const c = W0 + s.x(r.pl.map[x.id].a); o.push(`<path d="M${px(c)} ${y - 8}l8 8-8 8-8-8z" fill="${q[3]}" stroke="${v.card}" stroke-width="1.5"/>`); }); return; }
           const { t, m } = r, b = box({ ...r, y: 0 }, s, 0), c = t.crit || 2, hot = U.crit && m.crit, dim = U.crit && !m.crit ? .5 : 1, w = b.x2 - b.x1, [lab, bad] = label(t, m, s.now), inside = !m.stone && !bad && lab.length * 7.2 + 18 < w;
           o.push(`<g opacity="${dim}">${m.stone ? `<path d="M${px(W0 + b.c)} ${y - 10}l10 10-10 10-10-10z" fill="${q[c]}" ${hot ? `stroke="${v.danger}" stroke-width="2.5"` : ''}/>` : `<rect x="${px(W0 + b.x1)}" y="${y - 12}" width="${px(w)}" height="24" rx="${Math.min(7, w / 3)}" fill="${q[c]}" ${hot ? `stroke="${v.danger}" stroke-width="2.5"` : ''}/>${w > 26 && t.prog ? `<rect x="${px(W0 + b.x1 + 8)}" y="${y + 6}" width="${px((w - 16) * t.prog / 100)}" height="2.5" rx="1.25" fill="${q['on' + c]}"/>` : ''}`}${lab ? tx(W0 + (inside ? b.x1 + 9 : b.x2 + 17), y + (inside ? 2.5 : 5), lab, `font-size:13px;fill:${inside ? q['on' + c] : bad ? v.danger : v.muted}`, inside ? '' : 'halo') : ''}</g>`);
         });
