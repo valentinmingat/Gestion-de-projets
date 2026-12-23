@@ -170,7 +170,7 @@ test('0,2 jour : la suite commence le même jour, cinq tâches remplissent une j
   assert.equal(pl.map.c.a, C.toInt('2026-01-05') + .4);
 });
 test('durées et décalages décimaux : chevauchent deux jours, franchissent le week-end', () => {
-  const pl = C.plan(P(), [T('a', 4.5), T('b', 1, ['a']), T('c', .5, [lk('b', 'FS', .25)]), T('j', 0, ['a'])]);
+  const pl = C.plan(P(), [T('a', 4.5), T('b', 1.5, ['a']), T('c', .5, [lk('b', 'FS', -.25)]), T('j', 0, ['a'])]);
   assert.deepEqual(span(pl, 'b'), ['2026-01-09', '2026-01-12']); assert.equal(C.r2(pl.map.c.S - pl.P0), 5.75); assert.deepEqual(span(pl, 'c'), ['2026-01-12', '2026-01-13']);
   assert.deepEqual(span(pl, 'j'), ['2026-01-09', '2026-01-09']);
 });
@@ -337,7 +337,7 @@ test('heures : ce qu’on tape dans le champ durée, avec ou sans unité', () =>
 });
 test('heures : une chaîne de petites durées garde des marges exactement nulles, jamais négatives', () => {
   for (const [h, eq] of [[1, 3], [8, 3], [1, 2], [.25, 1], [3.33, 1], [7.77, 3]]) {
-    const l = Array.from({ length: 40 }, (_, i) => H('t' + i, h, i ? ['t' + (i - 1)] : [], { eq })), pl = C.plan(P(), l);
+    const l = Array.from({ length: 40 }, (_, i) => H('t' + i, h, i ? ['t' + (i - 1)] : [], { eq })), pl = C.plan(P({ days: 7, hol: false }), l); // sans jour chômé : seul l'arrondi est en jeu
     assert.deepEqual(l.filter(t => pl.map[t.id].slack !== 0).map(t => [t.id, pl.map[t.id].slack]), [], `${h} h en ${eq} équipes`);
   }
 });
@@ -385,3 +385,33 @@ test('journée de 7 h : les tâches en jours et les jalons ne changent pas', sev
   assert.equal(C.level({ type: 'tache', dur: 5 }), null);
   assert.equal(C.level({ type: 'jalon', dur: 0 }), null);
 }));
+
+/* ---------- Tâches d'au plus un jour et jours non travaillés (le 9 janvier 2026 est un vendredi) ---------- */
+const from = pl => id => [...span(pl, id).map(d => d.slice(5)), C.r2(pl.map[id].S - pl.P0)];
+test('week-end : une tâche d’au plus un jour qui ne finit pas le vendredi commence le lundi', () => {
+  const pl = C.plan(P(), [T('a', 4.8), T('b', .5, ['a']), T('c', .2, ['b'])]), at = from(pl);
+  assert.deepEqual(at('b'), ['01-12', '01-12', 5]); assert.deepEqual(at('c'), ['01-12', '01-12', 5.5]);
+  assert.deepEqual(['a', 'b', 'c'].map(i => C.r2(pl.map[i].slack)), [.2, 0, 0]); // a peut finir plus tard sans rien décaler
+  assert.deepEqual(['a', 'b', 'c'].map(i => !!pl.map[i].jump), [false, true, false]);
+});
+test('week-end : rien ne bouge si la tâche finit le vendredi, chevauche deux jours de semaine ou dure plus d’un jour', () => {
+  assert.deepEqual(from(C.plan(P(), [T('a', 4.5), T('b', .5, ['a'])]))('b'), ['01-09', '01-09', 4.5]);
+  assert.deepEqual(from(C.plan(P(), [T('a', 1.8), T('b', .5, ['a'])]))('b'), ['01-06', '01-07', 1.8]);
+  assert.deepEqual(from(C.plan(P(), [T('a', 4.8), T('b', 1.5, ['a'])]))('b'), ['01-09', '01-13', 4.8]);
+  assert.deepEqual(span(C.plan(P(), [T('a', 4.8), T('b', .5, ['a'], { we: ['sam'] })]), 'b'), ['2026-01-09', '2026-01-10']); // le samedi est travaillé
+});
+test('jour férié : une tâche courte n’est pas coupée non plus', () => {
+  assert.deepEqual(from(C.plan(P({ start: '2026-05-11' }), [T('a', 2.8), T('b', .5, ['a'])]))('b'), ['05-15', '05-15', 3]); // jeudi 14 mai : Ascension
+});
+test('week-end : la marge d’une tâche courte s’arrête à ce qui tient avant le week-end', () => {
+  const pl = C.plan(P(), [T('a', 4), T('b', .5, ['a']), T('c', 5.2)]);
+  assert.deepEqual(['a', 'b'].map(i => C.r2(pl.map[i].slack)), [.5, .5]);
+});
+test('week-end : posée sur un vendredi, une tâche y tient entière, en commençant plus tôt dans la journée', () => {
+  const put = (a, d, day) => { const l = [T('a', a), T('b', d, ['a'])], pl = C.plan(P(), l), t = { ...l[1], ...C.onDay(l[1], pl, C.toInt(day)) }; return from(C.plan(P(), [l[0], t]))('b'); };
+  assert.deepEqual(put(1.7, .71, '2026-01-09'), ['01-09', '01-09', 4.29]);
+  assert.deepEqual(put(1.7, 3, '2026-01-07'), ['01-07', '01-09', 2]); // trois jours posés le mercredi : jusqu’au vendredi
+  assert.deepEqual(put(1.7, 3, '2026-01-08'), ['01-08', '01-13', 3.7]); // posée le jeudi, elle passe forcément le week-end
+  assert.deepEqual(put(4.7, .5, '2026-01-09'), ['01-12', '01-12', 5]); // a finit trop tard le vendredi
+  assert.deepEqual(put(1.7, .71, '2026-01-07'), ['01-07', '01-08', 2.7]); // en semaine, rien ne change
+});

@@ -66,7 +66,7 @@
   function task(id) {
     const t = App.task(id); if (!t) return null;
     const p = App.project(t.p), pl = App.planOf(t.p), m = pl.map[id], T = App.tasksOf(t.p), by = App.holder(id, pl), v = t.prog || 0, preds = (t.deps || []).filter(l => pl.map[l.id]), next = T.filter(x => (x.deps || []).some(l => l.id === id));
-    const why = by ? esc(UI.cap(App.lagText(by, id))) + '. Changer la date modifie ce décalage.' : m.hand ? 'Date choisie à la main : aucun lien ne la fixe.' : 'Commence avec le projet.';
+    const why = by ? esc(UI.cap(App.lagText(by, id))) + '. Changer la date modifie ce décalage.' : m.hand ? 'Date choisie à la main : aucun lien ne la fixe.' : 'Commence avec le projet.', put = m.jump ? ' Reportée au jour travaillé suivant pour ne pas être coupée par un week-end ou un jour férié.' : '';
     const base = p.base?.t?.[id], dr = base ? m.e - int(base[1]) : 0;
     return `<div class="fi h-${p.hue}"><textarea class="auto t2" rows="1" id="d-name" ${f('name', id)} aria-label="Nom">${esc(t.name)}</textarea>
       <p class="mut">${about(t, m)}${dr ? `, ${dr > 0 ? `${plural(dr, 'jour')} après` : `${plural(-dr, 'jour')} avant`} la référence` : ''}</p>
@@ -79,7 +79,7 @@
         <div class="two">${m.stone ? field('Date', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`) : `${field('Début', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`)}${field('Fin', `<input type="date" id="d-end" value="${iso(m.e)}" ${f('end', id)}>`)}${length(t, m, 'd-dur')}`}${field('Échéance à tenir', `<input type="date" id="d-due" value="${t.due || ''}" ${f('due', id)}>`)}</div>
         ${m.stone ? '' : `<div class="fd"><span>Horaire</span>${turns(t, 'd-eq', 'wide')}<small>${effect(t)}</small></div>`}
         ${satTog(t, 'd-sat')}
-        <p class="hint" id="d-why">${why}</p>
+        <p class="hint" id="d-why">${why}${put}</p>
       </section></div>
       <section id="s-liens"><h3>Liens</h3><div class="cols2"><div><p class="lb">Vient après</p>${preds.map(l => `<div class="dep" data-key="${l.id}"><button class="lk0" data-a="fiche" data-k="task" data-id="${l.id}">${esc(App.task(l.id).name)}</button>${ib('x', 'Retirer le lien', `data-a="unlink" data-from="${l.id}" data-to="${id}"`, 15)}<select id="dt-${l.id}" data-c="lkType" data-from="${l.id}" data-to="${id}" aria-label="Type de lien">${Object.entries(Core.TYPES).map(([k, n]) => `<option value="${k}" ${k === l.type ? 'selected' : ''}>${n}</option>`).join('')}</select><label title="Décalage en ${App.days(t)}, négatif pour un chevauchement"><input type="text" inputmode="decimal" maxlength="7" id="dl-${l.id}" value="${val(pl.lag(l, id))}" data-c="lkLag" data-i="lkLag" data-from="${l.id}" data-to="${id}" aria-label="Décalage en ${App.days(t)}" autocomplete="off"> j</label>${by && by.id !== l.id ? `<small>Écart réel : ${dec(pl.gap(l, id))} j. La date suit « ${esc(App.task(by.id).name)} ».</small>` : ''}</div>`).join('')}
           <select id="d-pred" data-c="addPred" data-id="${id}" aria-label="Ajouter une tâche précédente">${options(t.p, T.filter(x => x.id !== id && !preds.some(l => l.id === x.id) && !Core.wouldLoop(T, x.id, id)), 'Ajouter une tâche précédente')}</select></div>

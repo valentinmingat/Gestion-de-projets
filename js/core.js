@@ -51,6 +51,11 @@ const Core = (() => {
     return cal;
   }
 
+  /* Jours travaillés qui se suivent à partir de l'indice i, avant un jour non travaillé (comptés jusqu'à max) */
+  const run = (c, i, max) => { let n = 1; while (n < max && c.toDay(i + n) === c.toDay(i) + n) n++; return n; };
+  /* Une tâche d'au plus un jour n'est pas coupée par un week-end ou un jour férié : commencée en x, y serait-elle ? */
+  const cut = (c, x, d) => { const i = Math.floor(x + E); return d <= 1 && x + d > i + 1 + E && run(c, i, 2) < 2; };
+
   /* ---------- Liens ----------
      Le décalage se compte dans le calendrier de la tâche qui suit : c'est elle qu'il déplace. */
   const TYPES = { FS: 'Fin → Début', SS: 'Début → Début', FF: 'Fin → Fin', SF: 'Début → Fin' };
@@ -147,6 +152,7 @@ const Core = (() => {
         if (!deps.length) { m.hand = x !== S; S = x; }
         else if (x > S) { m.add = nil(x - S); S = x; } // date posée sur une tâche reliée : elle compte comme un décalage en plus
       }
+      if (!stone && cut(c, S, d)) { S = Math.floor(S + E) + 1; m.jump = true; } // trop tard avant un jour non travaillé : elle attend le suivant
       m.S = S; m.F = q(S + d); m.a = eod ? c.end(S) : c.start(S); m.b = stone ? m.a : c.end(m.F);
       m.s = eod ? c.last(S) : c.first(S); m.e = stone ? m.s : c.last(m.F);
       fin = Math.max(fin, m.b);
@@ -159,6 +165,8 @@ const Core = (() => {
         const j = map[to]; if (j.LS == null) return;
         LS = Math.min(LS, allow(l, lag(l, to), m, j, j.LS)); fl = Math.min(fl, allow(l, lag(l, to), m, j, j.S));
       });
+      // son dernier départ possible, comme son départ, ne la coupe pas par un jour non travaillé
+      const whole = x => !m.stone && cut(c, x, m.d) ? q(Math.floor(x + E) + 1 - m.d) : x; LS = whole(LS); fl = whole(fl);
       m.LS = LS; m.LF = q(LS + m.d); m.slack = nil(LS - m.S); m.freeSlack = Math.max(0, nil(fl - m.S)); m.crit = m.slack < .005;
       m.ls = m.eod ? c.last(LS) : c.first(LS); m.le = m.stone ? m.ls : c.last(m.LF); m.lb = m.stone ? m.le + (m.eod ? 1 : 0) : c.end(m.LF);
     }
@@ -178,10 +186,15 @@ const Core = (() => {
     const zero = new Map(live.map(l => [l, need(l, pl.map[l.id], m.cal, d, 0)])), at = l => q(zero.get(l) + pl.lag(l, t.id)), top = live.reduce((x, y) => at(y) > at(x) ? y : x);
     return { start: undefined, deps: t.deps.map(l => zero.has(l) ? { ...l, lag: at(l) > S || l === top ? nil(S - zero.get(l)) : pl.lag(l, t.id) } : l) };
   }
-  /* onDay : la tâche commence (ou le jalon tombe) ce jour-là, à la même fraction de journée */
+  /* onDay : la tâche commence (ou le jalon tombe) ce jour-là, à la même fraction de journée. Si ainsi elle débordait sur un
+     jour non travaillé alors qu'elle tient avant, elle commence plus tôt ce jour-là (mais après ce qui finit ce jour-là). */
   function onDay(t, pl, day) {
-    const m = pl.map[t.id]; if (!(t.deps || []).some(l => pl.map[l.id])) return { start: toIso(day) };
-    return place(t, pl, m.cal.toIdx(day) + (m.eod ? m.S - Math.ceil(m.S - E) + 1 : m.S - Math.floor(m.S + E)));
+    const m = pl.map[t.id], live = (t.deps || []).filter(l => pl.map[l.id]); if (!live.length) return { start: toIso(day) };
+    const i = m.cal.toIdx(day), want = i + (m.eod ? m.S - Math.ceil(m.S - E) + 1 : m.S - Math.floor(m.S + E));
+    const fit = i + run(m.cal, i, Math.ceil(m.d - E) + 1) - m.d; // dernier départ ce jour-là ou après qui la garde avant l'arrêt
+    const early = !m.stone && fit > i - E && want > fit + E, x = early ? fit : want;
+    const after = Math.max(...live.map(l => need(l, pl.map[l.id], m.cal, m.d, 0)));
+    return place(t, pl, (early || m.jump) && after > x && after < i + 1 - E ? after : x);
   }
   /* until : la tâche finit ce jour-là sans changer de début. Null si c'est avant le début. */
   function until(t, pl, day) {
