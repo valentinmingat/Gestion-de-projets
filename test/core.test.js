@@ -391,7 +391,7 @@ const from = pl => id => [...span(pl, id).map(d => d.slice(5)), C.r2(pl.map[id].
 test('week-end : une tâche d’au plus un jour qui ne finit pas le vendredi commence le lundi', () => {
   const pl = C.plan(P(), [T('a', 4.8), T('b', .5, ['a']), T('c', .2, ['b'])]), at = from(pl);
   assert.deepEqual(at('b'), ['01-12', '01-12', 5]); assert.deepEqual(at('c'), ['01-12', '01-12', 5.5]);
-  assert.deepEqual(['a', 'b', 'c'].map(i => C.r2(pl.map[i].slack)), [.2, 0, 0]); // a peut finir plus tard sans rien décaler
+  assert.deepEqual(['a', 'b', 'c'].map(i => C.r2(pl.map[i].slack)), [0, 0, 0]); // a mène à la fin : ses heures libres du vendredi ne sont pas une marge
   assert.deepEqual(['a', 'b', 'c'].map(i => !!pl.map[i].jump), [false, true, false]);
 });
 test('week-end : rien ne bouge si la tâche finit le vendredi ; le samedi travaillé compte comme un jour', () => {
@@ -428,4 +428,23 @@ test('fin de journée : déplacer la tâche suivante garde un décalage en jours
   const l = [T('a', 1.7), T('b', 1, ['a'])], pl = C.plan(P(), l), t = { ...l[1], ...C.onDay(l[1], pl, C.toInt('2026-01-08')) };
   assert.equal(t.deps[0].lag, 1); assert.deepEqual(from(C.plan(P(), [l[0], t]))('b'), ['01-08', '01-08', 3]);
   assert.equal(C.until(l[1], pl, C.toInt('2026-01-08')).deps[0].lag, 0); // changer la fin ne touche pas au décalage
+});
+
+/* ---------- Chemin critique : la suite continue de ce qui fixe la date de fin (planning de la capture, journée de 7 h) ---------- */
+test('chemin critique : continu du début à la fin, malgré les heures libres en fin de journée', seven(() => {
+  const d = (id, dur, deps) => T(id, dur, deps), h = (id, n, deps) => T(id, n / 7, deps, { u: 'h', hd: 7 }), fs = (id, l) => lk(id, 'FS', l);
+  const l = [d('sablage', 2.5), h('controle', 1.25, ['sablage']), h('reprises', 5.5, ['controle']), d('final', 0, ['reprises']),
+    d('sabAcc', 1, [fs('final', .54)]), d('phosAcc', 1, [fs('sabAcc', 1)]), h('grain', 5, [fs('phosAcc', 3)]), h('rouge', 4, [fs('phosAcc', 3)]),
+    h('jaune', 5, ['grain']), h('fin', 1.5, [fs('rouge', 1), 'jaune']), h('masquage', 2, ['final'])];
+  const pl = C.plan(P({ start: '2027-01-04' }), l), path = ['sablage', 'controle', 'reprises', 'final', 'sabAcc', 'phosAcc', 'grain', 'jaune', 'fin'];
+  assert.deepEqual(['sabAcc', 'phosAcc', 'grain', 'jaune', 'fin'].map(i => C.toIso(pl.map[i].s).slice(5)), ['01-11', '01-13', '01-19', '01-20', '01-20']);
+  assert.deepEqual(l.filter(t => pl.map[t.id].crit).map(t => t.id).sort(), [...path].sort());
+  assert.deepEqual(path.slice(1).map((id, i) => pl.tight(l.find(t => t.id === id).deps.find(x => x.id === path[i]), id)), path.slice(1).map(() => true));
+  assert.deepEqual(path.map(i => [pl.map[i].slack, pl.map[i].LS - pl.map[i].S, pl.map[i].le - pl.map[i].e]), path.map(() => [0, 0, 0]));
+  assert.ok(pl.map.rouge.slack > .1 && !pl.tight(l[9].deps[0], 'fin')); assert.ok(pl.map.masquage.slack > 1);
+  assert.deepEqual(C.risk(l, pl).path, path);
+}));
+test('chemin critique : une tâche sans marge qui ne mène pas à la fin n’est pas surlignée', () => {
+  const pl = C.plan(P(), [T('a', 4), T('b', .5, ['a']), T('c', 5.2)]);
+  assert.deepEqual(['a', 'b', 'c'].map(i => pl.map[i].crit), [false, false, true]);
 });

@@ -1,8 +1,8 @@
 /* Gantt : tableau à gauche, barres à droite. On déplace, on étire, on relie et on dessine directement sur le planning. */
 {
   const { $, esc, D, ico, ib, plural, val, dec, seg, tog, blank, morph, tip, toast } = UI, { U, Views, A } = App;
-  const HH = 58, RH = 40, ZOOM = { jours: 100, semaines: 14, mois: 4.6 }, iso = Core.toIso, int = Core.toInt;
-  let G = null, aim = null, from = null, draft = null, moved = false, seen = '';
+  const HH = 58, RH = 40, ZOOM = { tout: 75, jours: 100, semaines: 120 / 7, mois: 200 * 12 / 365.25 }, MOIS = 8 /* px par jour : en deçà, l’en-tête est en mois */, iso = Core.toIso, int = Core.toInt;
+  let G = null, aim = null, from = null, draft = null, moved = false, seen = '', shown = null;
 
   /* ---------- Lignes affichées et échelle de temps ---------- */
   function rowsOf(print) {
@@ -21,15 +21,16 @@
     rows.forEach((r, i) => { r.y = i * h; });
     return rows;
   }
-  function scale(rows, avail) {
+  function scale(rows, avail, fit) { // fit : tout le planning dans la largeur donnée (l’image exportée)
     const now = App.now(), pls = [...new Set(rows.map(r => r.pl))]; let a = Infinity, b = -Infinity;
     pls.forEach(pl => { a = Math.min(a, pl.s); b = Math.max(b, pl.e); });
+    const first = a, last = b; // premier et dernier jour planifiés
     rows.forEach(r => { if (r.m && U.crit) b = Math.max(b, r.m.le); if (r.t?.due) b = Math.max(b, int(r.t.due)); const x = U.ref && r.p.base?.t[r.id]; if (x) { a = Math.min(a, int(x[0])); b = Math.max(b, int(x[1])); } });
     if (now > b && now - b < 45) b = now; if (now < a && a - now < 45) a = now;
     a -= 4; b += 6; const tail = 90;
-    const ppd = U.ppd || Math.max(1.2, Math.min(34, (avail - tail) / (b - a)));
+    const ppd = fit ? Math.max(1.2, Math.min(34, (avail - tail) / (b - a))) : U.ppd || ZOOM.tout; // sans échelle choisie : « Tout voir »
     b = Math.max(b + Math.ceil(tail / ppd), a + Math.ceil(avail / ppd));
-    return { a, b, ppd, x: d => (d - a) * ppd, W: U.ppd ? Math.round((b - a) * ppd) : Math.floor(Math.max(avail, (b - a) * ppd - ppd)), now }; // « Tout voir » : exactement la largeur disponible
+    return { a, b, ppd, x: d => (d - a) * ppd, W: fit ? Math.floor(Math.max(avail, (b - a) * ppd - ppd)) : Math.round((b - a) * ppd), now, first, last };
   }
   const months = (a, b, step = 1) => { const r = [], d = new Date(a * 864e5); let y = d.getUTCFullYear(), m = Math.floor(d.getUTCMonth() / step) * step; for (; ; m += step) { const n = Date.UTC(y, m, 1) / 864e5; if (n > b) break; r.push(n); } return r; };
   const weeks = s => { const w = []; for (let n = s.a - Core.dow(s.a); n < s.b; n += 7) w.push(n); return w; };
@@ -44,7 +45,7 @@
     const fit = (w, ...t) => t.find(x => x.length * 7.4 + 10 < w) || '';
     let top, low;
     if (s.ppd >= 18) { top = cell(weeks(s), (n, w) => fit(w * 1.1, 'S' + Core.isoWeek(n)), 'mo', n => `${D.mon(n + 3)} ${year(n + 3)}`); const d = []; for (let n = s.a; n < s.b; n++) d.push(n); low = cell(d, n => String(new Date(n * 864e5).getUTCDate()), 'dy'); }
-    else if (s.ppd >= 5) { top = cell(months(s.a, s.b), (n, w) => fit(w * .92, UI.cap(D.month(n)), UI.cap(D.mon(n))), 'mo'); low = cell(weeks(s), (n, w) => fit(w * 1.15, 'S' + Core.isoWeek(n)), 'wk'); }
+    else if (s.ppd >= MOIS) { top = cell(months(s.a, s.b), (n, w) => fit(w * .92, UI.cap(D.month(n)), UI.cap(D.mon(n))), 'mo'); low = cell(weeks(s), (n, w) => fit(w * 1.15, 'S' + Core.isoWeek(n)), 'wk'); }
     else { top = cell(months(s.a, s.b, 12), n => year(n), 'mo'); low = cell(months(s.a, s.b, s.ppd < 1.6 ? 3 : 1), (n, w) => fit(w * 1.1, UI.cap(D.mon(n)), UI.cap(D.mon(n))[0]), 'wk'); }
     return `<div class="g1">${top}</div><div class="g2">${low}</div>${s.now >= s.a && s.now <= s.b ? `<span class="nw0" style="left:${px(at)}px">${tag}</span>` : ''}`;
   }
@@ -81,11 +82,11 @@
   const extra = r => { const l = []; if (r.t && Core.sat(r.t)) for (let n = r.m.s; n <= r.m.e; n++) if (r.m.cal.isWork(n) && !r.pl.cal.isWork(n)) { const z = l.at(-1); if (z && z[0] + z[1] === n) z[1]++; else l.push([n, 1]); } return l; };
   function chart(rows, s) {
     const h = RH, H = rows.length * h, o = [], crit = U.crit;
-    if (s.ppd >= 5) { const cal = rows[0].pl.cal; let run = null; for (let n = s.a; n <= s.b; n++) { const off = n < s.b && !cal.isWork(n); if (off && run == null) run = n; if (!off && run != null) { const x = s.x(run), w = Math.min(s.W, s.x(n)) - x; if (w > 0) o.push(`<i class="off" data-key="o${run}" style="left:${px(x)}px;width:${px(w)}px"></i>`); run = null; } } }
+    if (s.ppd >= MOIS) { const cal = rows[0].pl.cal; let run = null; for (let n = s.a; n <= s.b; n++) { const off = n < s.b && !cal.isWork(n); if (off && run == null) run = n; if (!off && run != null) { const x = s.x(run), w = Math.min(s.W, s.x(n)) - x; if (w > 0) o.push(`<i class="off" data-key="o${run}" style="left:${px(x)}px;width:${px(w)}px"></i>`); run = null; } } }
     if (s.ppd >= 40) for (let n = s.a + 1; n < s.b; n++) o.push(`<i class="off ml" data-key="dl${n}" style="left:${px(s.x(n))}px"></i>`); // colonnes larges : un trait par jour
-    if (s.ppd < 5) months(s.a, s.b).forEach(n => { if (s.x(n) > 0 && s.x(n) < s.W - 1) o.push(`<i class="off ml" data-key="m${n}" style="left:${px(s.x(n))}px"></i>`); });
+    if (s.ppd < MOIS) months(s.a, s.b).forEach(n => { if (s.x(n) > 0 && s.x(n) < s.W - 1) o.push(`<i class="off ml" data-key="m${n}" style="left:${px(s.x(n))}px"></i>`); });
     rows.forEach(r => { if (r.k === 'p' || r.k === 'g') o.push(`<i class="band ${r.k}" data-key="r${r.key}" style="top:${r.y}px"></i>`); if (r.k === 't' && r.id === U.sel) o.push(`<i class="band on h-${r.p.hue}" data-key="sel" style="top:${r.y}px"></i>`); });
-    if (s.ppd >= 5) rows.forEach(r => extra(r).forEach(([a, n]) => o.push(`<i class="wee h-${r.p.hue}" data-key="w${r.id + a}" style="left:${px(s.x(a))}px;width:${px(n * s.ppd)}px;top:${r.y}px"></i>`)));
+    if (s.ppd >= MOIS) rows.forEach(r => extra(r).forEach(([a, n]) => o.push(`<i class="wee h-${r.p.hue}" data-key="w${r.id + a}" style="left:${px(s.x(a))}px;width:${px(n * s.ppd)}px;top:${r.y}px"></i>`)));
     if (s.now >= s.a && s.now <= s.b) o.push(`<i class="now" data-key="now" style="left:${px(s.x(s.now) + s.ppd / 2)}px"></i>`);
     const ls = links(rows, s, h);
     o.push(`<svg class="lks" data-key="links" width="${s.W}" height="${H}" aria-hidden="true">${ls.map(l => `<g data-key="${l.f.id}-${l.r.id}" class="lnk${crit ? l.hot ? ' hot' : ' dim' : ''}" data-link data-from="${l.f.id}" data-to="${l.r.id}"><path class="hit" d="${l.d}"/><path class="ln1" d="${l.d}"/><path class="hd1" d="${l.h}"/></g>`).join('')}</svg>`);
@@ -140,11 +141,13 @@
           : blank('Le planning est vide', 'Ajoutez une première tâche, ou collez une liste depuis Excel. Les tâches s’enchaînent toutes seules.', `<button class="btn pri" data-a="newTask">${ico('plus', 17)}Nouvelle tâche</button><button class="btn" data-a="newTask" data-k="liste">${ico('file-spreadsheet', 17)}Coller une liste</button>`)}
         ${App.linkBar()}`;
     },
-    after() { const g = $('#gantt'), k = U.pid + '|' + U.ppd, w = g ? g.offsetWidth - g.clientWidth - 2 * g.clientLeft : bar; if (w !== bar) { bar = w; return App.render(); } if (g && U.ppd && !seen.startsWith(U.pid + '|')) toToday(g); seen = k; },
+    after() { const g = $('#gantt'), k = U.pid + '|' + U.ppd, w = g ? g.offsetWidth - g.clientWidth - 2 * g.clientLeft : bar; if (w !== bar) { bar = w; return App.render(); } // à l'ouverture : « Tout voir », et un projet dont on est hors des dates, partent de la première tâche ; sinon d'aujourd'hui
+      if (g && (g !== shown || !seen.startsWith(U.pid + '|'))) { if (U.ppd && G.s.now >= G.s.first && G.s.now <= G.s.last) toToday(g); else toStart(g); shown = g; } seen = k; },
     escape: () => App.unlinker()
   };
   document.addEventListener('scroll', e => { if (e.target.id === 'gantt') e.target.style.setProperty('--sx', e.target.scrollLeft); }, true);
   const toToday = g => { g.scrollLeft = G.s.x(App.now()) - (g.clientWidth - G.L) * .35; };
+  const toStart = g => { g.scrollLeft = G.s.x(G.s.first - 1); };
   /* Fait défiler jusqu'à une tâche ; déplie son groupe au besoin */
   App.reveal = id => {
     if (U.view !== 'gantt') return document.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -154,11 +157,13 @@
   };
   function zoomTo(ppd, keep) { // garde le même jour sous le curseur, ou au centre
     const g = $('#gantt'); if (!g) { U.ppd = ppd; return App.render(); } const off = keep ?? (g.clientWidth - G.L) / 2, day = G.s.a + (g.scrollLeft + off) / G.s.ppd;
-    U.ppd = ppd; App.render(); const n = $('#gantt'); if (n && ppd) n.scrollLeft = (day - G.s.a) * G.s.ppd - off;
+    U.ppd = ppd; App.render(); const n = $('#gantt'); if (!n) return;
+    // « Tout voir », ou un centre hors des dates du projet (qui donnerait un écran vide) : repartir de la première tâche
+    if (ppd && (keep != null || (day >= G.s.first && day <= G.s.last + 1))) n.scrollLeft = (day - G.s.a) * G.s.ppd - off; else toStart(n);
   }
   Object.assign(A, {
-    zoom: b => { const all = !U.ppd; zoomTo(+b.dataset.v); const g = $('#gantt'); if (all && U.ppd && g && G.s.now >= G.s.a && G.s.now <= G.s.b) toToday(g); }, critical: () => { U.crit = !U.crit; App.render(); }, refer: () => { U.ref = !U.ref; App.render(); },
-    toToday: () => { if (!$('#gantt')) return; if (!U.ppd) zoomTo(ZOOM.semaines); toToday($('#gantt')); },
+    zoom: b => zoomTo(+b.dataset.v), critical: () => { U.crit = !U.crit; App.render(); }, refer: () => { U.ref = !U.ref; App.render(); },
+    toToday: () => { if ($('#gantt')) toToday($('#gantt')); },
     bar: b => {
       if (moved) return; const id = b.dataset.bar;
       if (App.linkTo(id)) return;
@@ -255,7 +260,7 @@
 
   /* ---------- Export ---------- */
   App.draws.gantt = (W = 1640) => {
-    const rows = rowsOf(true), h = 34, W0 = 320, y0 = 42, keep = U.ppd; U.ppd = 0; const s = scale(rows, W - W0); U.ppd = keep; const H = rows.length * h, p = App.cur(), cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+    const rows = rowsOf(true), h = 34, W0 = 320, y0 = 42, s = scale(rows, W - W0, true), H = rows.length * h, p = App.cur(), cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
     return {
       name: 'gantt ' + (p?.name || 'tous les projets'), title: p?.name || 'Tous les projets', sub: p ? App.ending(p) : '', w: W0 + s.W, h: y0 + H + 10, at: App.draws.gantt, head: y0,
       cuts: rows.filter((r, i) => i && (rows[i - 1].k === 't' || rows[i - 1].shut)).map(r => y0 + r.y), // jamais juste sous un titre de groupe

@@ -166,12 +166,22 @@ const Core = (() => {
       });
       // son dernier départ possible suit la même règle que son départ
       const whole = x => !m.stone && late(x, m.d) ? q(Math.floor(x + E) + Math.ceil(m.d - E) - m.d) : x; LS = whole(LS); fl = whole(fl);
-      m.LS = LS; m.LF = q(LS + m.d); m.slack = nil(LS - m.S); m.freeSlack = Math.max(0, nil(fl - m.S)); m.crit = m.slack < .005;
+      m.LS = LS; m.LF = q(LS + m.d); m.slack = nil(LS - m.S); m.freeSlack = Math.max(0, nil(fl - m.S)); m.crit = false;
       m.ls = m.eod ? c.last(LS) : c.first(LS); m.le = m.stone ? m.ls : c.last(m.LF); m.lb = m.stone ? m.le + (m.eod ? 1 : 0) : c.end(m.LF);
+    }
+    /* Chemin critique : ce qui fixe la date de fin. On part des tâches qui finissent en dernier et on remonte, de chacune à
+       celles qui fixent son début : la suite est continue, même quand il reste des heures libres en fin de journée. */
+    const drives = (l, j) => need(l, map[l.id], map[j].cal, map[j].d, lag(l, j)) > (map[j].jump ?? map[j].S) - .005;
+    const byId = new Map(all.map(t => [t.id, t])), todo = all.filter(t => map[t.id].b > fin - .005).map(t => t.id);
+    while (todo.length) {
+      const id = todo.pop(), m = map[id]; if (m.crit) continue;
+      (byId.get(id).deps || []).forEach(l => { if (map[l.id] && drives(l, id)) todo.push(l.id); });
+      // sur ce chemin, les heures qu'une journée laisse libres ne comptent pas comme de la marge
+      Object.assign(m, { crit: true, LS: m.S, LF: m.F, slack: 0, freeSlack: 0, ls: m.s, le: m.e, lb: m.b });
     }
     let first = null, last = null;
     all.forEach(t => { const m = map[t.id]; if (first == null || m.s < first) first = m.s; if (last == null || m.e > last) last = m.e; });
-    const tight = (l, j) => map[l.id].crit && map[j].crit && Math.abs(need(l, map[l.id], map[j].cal, map[j].d, lag(l, j)) - map[j].S) < .005;
+    const tight = (l, j) => map[l.id].crit && map[j].crit && drives(l, j);
     const gap = (l, j) => q(map[j].S - need(l, map[l.id], map[j].cal, map[j].d, 0)); // écart constaté, que ce lien fixe la date ou non
     return { map, cal, end: cal.pos(fin), P0, s: first ?? base, e: last ?? base, list: all, out, cyc, tight, lag, gap };
   }
