@@ -66,7 +66,7 @@
   function task(id) {
     const t = App.task(id); if (!t) return null;
     const p = App.project(t.p), pl = App.planOf(t.p), m = pl.map[id], T = App.tasksOf(t.p), by = App.holder(id, pl), v = t.prog || 0, preds = (t.deps || []).filter(l => pl.map[l.id]), next = T.filter(x => (x.deps || []).some(l => l.id === id));
-    const why = by ? esc(UI.cap(App.lagText(by, id))) + '. Changer la date modifie ce décalage.' : m.hand ? 'Date choisie à la main : aucun lien ne la fixe.' : 'Commence avec le projet.', put = m.jump ? ' Reportée au jour travaillé suivant pour ne pas être coupée par un week-end ou un jour férié.' : '';
+    const why = by ? esc(UI.cap(App.lagText(by, id))) + '. Changer la date modifie ce décalage.' : m.hand ? 'Date choisie à la main : aucun lien ne la fixe.' : 'Commence avec le projet.', put = m.jump ? ' Elle attend le matin suivant : partie sur le temps restant, elle aurait pris un jour de plus.' : '';
     const base = p.base?.t?.[id], dr = base ? m.e - int(base[1]) : 0;
     return `<div class="fi h-${p.hue}"><textarea class="auto t2" rows="1" id="d-name" ${f('name', id)} aria-label="Nom">${esc(t.name)}</textarea>
       <p class="mut">${about(t, m)}${dr ? `, ${dr > 0 ? `${plural(dr, 'jour')} après` : `${plural(-dr, 'jour')} avant`} la référence` : ''}</p>
