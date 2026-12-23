@@ -26,6 +26,12 @@ npm install --no-save firebase@13.5.1 esbuild && npx esbuild outils/firebase.mjs
 
 GitHub Pages sert la branche `main`, dossier racine. Chaque modification de `main` met le site à jour.
 
+Avant de publier, marquer les fichiers modifiés pour que les navigateurs les rechargent (un test le vérifie) :
+
+```bash
+node outils/versions.mjs
+```
+
 ## Code
 
 HTML, CSS et JavaScript, sans installation ni compilation : ouvrir `index.html` suffit. Tests du calcul de planning, avec Node.js :

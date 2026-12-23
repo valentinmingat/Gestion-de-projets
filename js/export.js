@@ -13,7 +13,7 @@
   /* Convertisseur PDF et ses polices : chargés au premier export seulement */
   const script = src => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: no })));
   let ready = null;
-  const tools = () => ready ??= (async () => { await script('js/police-pdf.js'); await script('js/pdf.js'); })().catch(e => { ready = null; throw e; });
+  const tools = () => ready ??= (async () => { await script('js/police-pdf.js?v=b8bf6e61'); await script('js/pdf.js?v=7c61867e'); })().catch(e => { ready = null; throw e; });
 
   /* ---------- Image ---------- */
   async function png(o) {

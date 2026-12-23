@@ -13,7 +13,7 @@ const Compte = (() => {
 
   /* Firebase, chargé une seule fois, au premier besoin. Prêt quand on sait si quelqu'un est connecté. */
   const lib = () => fire ??= new Promise((ok, ko) => {
-    const s = Object.assign(document.createElement('script'), { src: 'js/firebase.js', onload: () => { const f = Fire.open(CONFIG); f.onUser(u => { user = u; if (free) go(); ok(f); App.status(); }); }, onerror: () => { fire = null; s.remove(); ko(Object.assign(new Error(), { code: 'auth/network-request-failed' })); } });
+    const s = Object.assign(document.createElement('script'), { src: 'js/firebase.js?v=e32d38e3', onload: () => { const f = Fire.open(CONFIG); f.onUser(u => { user = u; if (free) go(); ok(f); App.status(); }); }, onerror: () => { fire = null; s.remove(); ko(Object.assign(new Error(), { code: 'auth/network-request-failed' })); } });
     document.head.append(s);
   });
 
