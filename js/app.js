@@ -92,7 +92,7 @@ const App = (() => {
         const gs = groupsOf(p), k = gs.findIndex(x => x.id === g), x = mine.at(-1) || l.filter(t => gs.findIndex(y => y.id === t.g) <= k || k < 0).at(-1);
         if (x) deps = [{ id: x.id, type: 'FS', lag: 0 }];
       }
-      s.put('tasks/' + id, { id, p, g, o: nextO(mine), name: r.name || (r.type === 'jalon' ? 'Nouveau jalon' : 'Nouvelle tâche'), type: r.type || 'tache', dur: r.type === 'jalon' ? 0 : r.dur || 5, ...(r.eq && r.type !== 'jalon' ? { eq: r.eq } : {}), crit: 2, prog: 0, lead: r.lead || '', deps, notes: [], ...more });
+      s.put('tasks/' + id, { id, p, g, o: nextO(mine), name: r.name || (r.type === 'jalon' ? 'Nouveau jalon' : 'Nouvelle tâche'), type: r.type || 'tache', dur: r.type === 'jalon' ? 0 : r.dur || 5, ...(r.eq && r.type !== 'jalon' ? { eq: r.eq } : {}), ...(r.u && r.type !== 'jalon' ? { u: r.u } : {}), crit: 2, prog: 0, lead: r.lead || '', deps, notes: [], ...more });
     });
     if (miss) toast(`Aucune tâche ne ressemble à « ${r.after} » : la nouvelle n’est pas reliée.`);
     return id;
@@ -159,6 +159,9 @@ const App = (() => {
   const days = t => Core.sat(t) ? 'jours' : 'jours ouvrés', compris = t => Core.sat(t) ? ', samedi compris' : '';
   /* Horaire d'équipe d'une tâche, « 2×8 » ou « 3×8 » ; vide en journée */
   const x8 = t => Core.teams(t) > 1 ? Core.teams(t) + '×8' : '', en = t => x8(t) && ' en ' + x8(t);
+  /* Durée d'une tâche dans son unité : « 3,5 h » ou « 2 j », en toutes lettres, et un cran de plus ou de moins */
+  const durText = (t, d) => dec(Core.amount(t, d)) + (t.u === 'h' ? ' h' : ' j'), durSaid = (t, d) => t.u === 'h' ? plural(Core.amount(t, d), 'heure') : plural(d, 'jour');
+  const stepDur = (t, d, dir) => Math.min(999, Core.toDays(t, Core.step(Core.amount(t, d), dir)));
   /* Un décalage en toutes lettres : « commence 2 jours ouvrés après le début de « Usinage » » */
   function lagText(l, id, v = l.lag || 0) {
     const t = task(id), a = `« ${task(l.id)?.name} »`, end = l.type[0] === 'F', stone = t.type === 'jalon', verb = stone ? 'tombe' : l.type[1] === 'F' ? 'finit' : 'commence';
@@ -281,7 +284,7 @@ const App = (() => {
   const tick = (t, cls = '') => { const on = Core.done(t); return `<button type="button" class="ck ${cls} c${t.crit || 2}${t.type === 'jalon' ? ' dia' : ''}" data-key="ck" data-a="tick" data-id="${t.id}" aria-pressed="${on}" aria-label="${on ? 'Rouvrir :' : t.type === 'jalon' ? 'Jalon atteint :' : 'Terminer :'} ${esc(t.name)}"><i>${ico('check', 14)}</i></button>`; };
   const quickParse = (txt, p) => {
     const r = Core.parse(txt); if (!r.name) return ''; const x = r.after && find(p, r.after);
-    return [r.type === 'jalon' ? 'Jalon' : plural(r.dur || 5, 'jour ouvré', 'jours ouvrés') + en(r), r.lead && 'pilote ' + r.lead, r.after && (x ? `après « ${x.name} »` : `« ${r.after} » introuvable`)].filter(Boolean).join(', ');
+    return [r.type === 'jalon' ? 'Jalon' : (r.u === 'h' ? plural(Core.amount(r, r.dur), 'heure') : plural(r.dur || 5, 'jour ouvré', 'jours ouvrés')) + en(r), r.lead && 'pilote ' + r.lead, r.after && (x ? `après « ${x.name} »` : `« ${r.after} » introuvable`)].filter(Boolean).join(', ');
   };
   const adder = (p, g, ph = 'Ajouter une tâche') => `<form class="add" data-s="add" data-p="${p}" data-g="${g}" data-key="add-${g}">${ico('plus', 16)}<input id="add-${g}" data-free data-i="add" autocomplete="off" placeholder="${ph}" aria-label="Ajouter une tâche au groupe ${esc(group(g)?.name || '')}"><output data-raw></output></form>`;
 
@@ -304,8 +307,8 @@ const App = (() => {
     let ok = false; try { ok = document.execCommand('copy'); } catch { } t.remove(); return ok;
   }
   function csv() {
-    const q = v => '"' + String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"', rows = [['Projet', 'Groupe', 'Tâche', 'Type', 'Pilote', 'Début', 'Fin', 'Durée (j ouvrés)', 'Horaire', 'Samedi travaillé', 'Échéance', 'Avancement %', 'Statut', 'Criticité', 'Marge (j)', 'Prédécesseurs', 'Notes']];
-    scope().forEach(p => { const pl = planOf(p.id); tasksOf(p.id).forEach(t => { const m = pl.map[t.id]; rows.push([p.name, group(t.g)?.name, t.name, t.type === 'jalon' ? 'Jalon' : 'Tâche', t.lead, iso(m.s), iso(m.e), val(m.d), m.stone ? '' : x8(t) || 'Journée', p.days > 5 || Core.sat(t) ? 'Oui' : '', t.due, t.prog || 0, ST[Core.status(t, m)], CRIT[t.crit || 2], val(m.slack), (t.deps || []).map(l => task(l.id)?.name).filter(Boolean).join(' | '), (t.notes || []).map(n => n.t).join(' | ')]); }); });
+    const q = v => '"' + String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"', rows = [['Projet', 'Groupe', 'Tâche', 'Type', 'Pilote', 'Début', 'Fin', 'Durée (j ouvrés)', 'Durée (h)', 'Horaire', 'Samedi travaillé', 'Échéance', 'Avancement %', 'Statut', 'Criticité', 'Marge (j)', 'Prédécesseurs', 'Notes']];
+    scope().forEach(p => { const pl = planOf(p.id); tasksOf(p.id).forEach(t => { const m = pl.map[t.id]; rows.push([p.name, group(t.g)?.name, t.name, t.type === 'jalon' ? 'Jalon' : 'Tâche', t.lead, iso(m.s), iso(m.e), val(m.d), t.u === 'h' && !m.stone ? val(Core.amount(t, m.d)) : '', m.stone ? '' : x8(t) || 'Journée', p.days > 5 || Core.sat(t) ? 'Oui' : '', t.due, t.prog || 0, ST[Core.status(t, m)], CRIT[t.crit || 2], val(m.slack), (t.deps || []).map(l => task(l.id)?.name).filter(Boolean).join(' | '), (t.notes || []).map(n => n.t).join(' | ')]); }); });
     save(slug(cur()?.name || 'tous-les-projets') + '-taches.csv', '\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n'));
   }
   async function load(file) {
@@ -325,7 +328,7 @@ const App = (() => {
       Object.assign(o, { name: str(v.name), code: str(v.code), lead: str(v.lead), desc: str(v.desc), hue: Couleurs.HUES[v.hue] ? v.hue : 'bleu', start: day(v.start) || iso(now()), target: day(v.target), days: [5, 6, 7].includes(+v.days) ? +v.days : 5, notes, base: bt && day(b.d) && day(b.e) ? { d: b.d, e: b.e, t: bt } : undefined });
     }
     if (path.startsWith('groups/')) Object.assign(o, { name: str(v.name), notes });
-    if (path.startsWith('tasks/')) Object.assign(o, { g: id(v.g), name: str(v.name), lead: str(v.lead), type: v.type === 'jalon' ? 'jalon' : 'tache', dur: nb(v.dur, 5), crit: [1, 2, 3].includes(+v.crit) ? +v.crit : 2, prog: Math.max(0, Math.min(100, nb(v.prog, 0))), blocked: !!v.blocked, start: day(v.start), due: day(v.due), upd: day(v.upd), fin: day(v.fin), notes, px: v.px == null ? undefined : nb(v.px, 0), py: v.py == null ? undefined : nb(v.py, 0), eo: nb(v.eo), em: nb(v.em), ep: nb(v.ep), we: arr(v.we).includes('sam') ? ['sam'] : undefined, eq: [2, 3].includes(+v.eq) ? +v.eq : undefined, deps: arr(v.deps).filter(l => id(l?.id)).map(l => ({ id: l.id, type: Core.TYPES[l.type] ? l.type : 'FS', lag: nb(l.lag, 0) })) });
+    if (path.startsWith('tasks/')) Object.assign(o, { g: id(v.g), name: str(v.name), lead: str(v.lead), type: v.type === 'jalon' ? 'jalon' : 'tache', dur: nb(v.dur, 5), u: v.u === 'h' ? 'h' : undefined, ha: nb(v.ha) || undefined, crit: [1, 2, 3].includes(+v.crit) ? +v.crit : 2, prog: Math.max(0, Math.min(100, nb(v.prog, 0))), blocked: !!v.blocked, start: day(v.start), due: day(v.due), upd: day(v.upd), fin: day(v.fin), notes, px: v.px == null ? undefined : nb(v.px, 0), py: v.py == null ? undefined : nb(v.py, 0), eo: nb(v.eo), em: nb(v.em), ep: nb(v.ep), we: arr(v.we).includes('sam') ? ['sam'] : undefined, eq: [2, 3].includes(+v.eq) ? +v.eq : undefined, deps: arr(v.deps).filter(l => id(l?.id)).map(l => ({ id: l.id, type: Core.TYPES[l.type] ? l.type : 'FS', lag: nb(l.lag, 0) })) });
     if (path.startsWith('fish/')) Object.assign(o, { effect: str(v.effect), causes: arr(v.causes).filter(c => id(c?.id)).map(c => ({ id: c.id, up: id(c.up) || null, m: str(c.m), t: str(c.t), st: ['oui', 'non'].includes(c.st) ? c.st : '', task: id(c.task) })) });
     if (path.startsWith('whys/')) Object.assign(o, { problem: str(v.problem), from: id(v.from), nodes: arr(v.nodes).filter(n => id(n?.id)).map(n => ({ id: n.id, up: id(n.up) || null, t: str(n.t), root: !!n.root, task: id(n.task) })) });
     return o;
@@ -372,7 +375,7 @@ const App = (() => {
     lkLag: e => { const v = num(e.value.trim() || '0'); if (v != null) return editLink(e.dataset.from, e.dataset.to, { lag: Math.max(-999, Math.min(999, v)) }); e.value = e.defaultValue; toast('Indiquez un nombre de jours, par exemple 2, 0,5 ou -1.'); },
     name: e => { const v = e.value.trim().replace(/\s+/g, ' ').slice(0, 200), p = e.dataset.k + 's/' + e.dataset.id; if (v) Store.commit(s => s.patch(p, { name: v })); else e.value = e.defaultValue; },
     lead: e => patchTask(e.dataset.id, { lead: e.value.trim().slice(0, 60) }),
-    dur: e => { const v = num(e.value); if (v > 0) return patchTask(e.dataset.id, { dur: Math.min(999, v) }); e.value = e.defaultValue; toast('Indiquez une durée en jours, par exemple 3 ou 0,5.'); }
+    dur: e => { const t = task(e.dataset.id), part = t && Core.typed(t, e.value); if (part) return patchTask(t.id, part); e.value = e.defaultValue; toast('Indiquez une durée, par exemple 3 ou 0,5. Ajoutez « h » pour des heures : 3,5h.'); }
   });
   I.lkLag = e => { const v = num(e.value); if (v != null && Math.abs(v) < 1000) editLink(e.dataset.from, e.dataset.to, { lag: v }, 'lag' + e.dataset.to); }; // la barre suit la frappe
   I.add = e => { const f = e.closest('form'); $('output', f).textContent = quickParse(e.value, f.dataset.p); };
@@ -506,7 +509,7 @@ const App = (() => {
   return {
     U, P, Views, A, C, I, S, Keys, draws, CRIT, ST, NAV, SOLO, now, iso, rail, setPrefs, render, paint, status, go, href, header, alt, pill, ending, until,
     projects, tasksOf, groupsOf, project, task, group, planOf, at, cur, scope, nextO, leads, find,
-    patchTask, stamp, setProg, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
+    patchTask, stamp, setProg, addTask, link, between, unlink, dropTasks, dropProject, holder, days, x8, en, durText, durSaid, stepDur, lagText, moveTo, endAt, dayOff, setSat, setTurn, addNote, action, freeze, drift,
     crit, quart, tick, adder, quickParse, save, copy, put, boot,
     set ghost(v) { ghost = v; }, get ghost() { return ghost; }, get down() { return down; }
   };

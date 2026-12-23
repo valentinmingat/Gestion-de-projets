@@ -28,3 +28,12 @@ for (const p of C.PALETTES) test('thème « ' + p.name + ' » : textes, contours
     assert.ok(C.contrast(o[1], o[2]) > 1.6 && C.contrast(o[2], o[3]) > 1.45, k + ' : nuances trop proches ' + C.contrast(o[1], o[2]).toFixed(2) + ' ' + C.contrast(o[2], o[3]).toFixed(2));
   }
 });
+
+for (const p of C.PALETTES) test('thème « ' + p.name + ' » : priorité haute foncée, priorité basse claire', () => {
+  const { v, hues } = C.theme(p.id);
+  for (const [k, o] of Object.entries(hues)) {
+    assert.ok(C.lum(o[1]) > C.lum(o[2]) && C.lum(o[2]) > C.lum(o[3]), k + ' : ' + [o[1], o[2], o[3]].join(' '));
+    for (const b of [v.card, v.canvas]) at(o[3], b, 2, k + ' : priorité haute visible sur le fond');
+    at(o.strong, v.card, 4, k + ' : nuance des dessins'); at(o.onStrong, o.strong, 4.5, k + ' : texte sur la nuance des dessins');
+  }
+});

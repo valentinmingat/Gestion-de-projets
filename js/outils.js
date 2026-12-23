@@ -36,7 +36,7 @@
   A.newTask = (b, _e, kind) => {
     if (!App.projects().length) return A.newProject(); if (Store.ro) return toast('Lecture seule : vous ne pouvez pas ajouter de tâche.');
     const p = App.cur() || App.project(b?.dataset.p) || App.project(N?.p) || App.project(U.last) || App.projects()[0], sel = U.sel && App.task(U.sel);
-    N = { k: kind || b?.dataset.k || 'tache', p: p.id, g: b?.dataset.g || (sel?.p === p.id ? sel.g : N?.p === p.id && App.group(N.g) ? N.g : App.groupsOf(p.id).at(-1)?.id || NONE), gn: '', name: '', dur: 5, lead: '', crit: '2', after: sel?.p === p.id ? sel.id : AUTO, start: '', txt: '', n: 0 };
+    N = { k: kind || b?.dataset.k || 'tache', p: p.id, g: b?.dataset.g || (sel?.p === p.id ? sel.g : N?.p === p.id && App.group(N.g) ? N.g : App.groupsOf(p.id).at(-1)?.id || NONE), gn: '', name: '', u: N?.u || 'j', dur: N?.u === 'h' ? 8 : 5, lead: '', crit: '2', after: sel?.p === p.id ? sel.id : AUTO, start: '', txt: '', n: 0 };
     openDlg({ key: 'new', again: () => ['newTask', { k: N.k }, N], wide: N.k === 'liste', title: 'Ajouter au planning', html: newForm, foot: newFoot }); $('#n-name,#n-txt')?.focus();
   };
   App.put.newTask = s => { if (N) { Object.assign(N, s); paintDlg(); } };
@@ -49,20 +49,25 @@
       const l = Core.parseList(N.txt), g = new Set(l.map(x => x.g).filter(Boolean));
       return `<form class="nw h-${p.hue}" id="nf" data-s="newList">${kinds}<div class="two">${proj}${g.size ? `<p class="hint">Les groupes sont lus dans la liste.</p>` : grp}</div>
         ${field('Une tâche par ligne, ou un tableau copié depuis Excel', `<textarea id="n-txt" rows="7" ${v('txt')} data-long placeholder="Étude :&#10;Cahier des charges 10j @Claire&#10;Consultation des fournisseurs 3 sem&#10;Jalon Choix du fournisseur">${esc(N.txt)}</textarea>`, 'Terminez une ligne par « : » pour ouvrir un groupe. Dans un tableau, les colonnes tâche, durée, horaire, pilote, groupe et dates sont reconnues.')}
-        ${l.length ? `<div class="prev sa"><table><thead><tr><th>Tâche</th><th>Durée</th><th>Pilote</th><th>Groupe</th></tr></thead><tbody>${l.slice(0, 60).map(x => `<tr><td>${x.type === 'jalon' ? '<i class="mk"></i>' : ''}${esc(x.name)}</td><td>${x.type === 'jalon' ? 'jalon' : (x.dur ? dec(x.dur) + ' j' : x.start && x.end ? 'selon dates' : '5 j') + App.en(x)}</td><td>${esc(x.lead || '')}</td><td>${esc(x.g || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}</form>`;
+        ${l.length ? `<div class="prev sa"><table><thead><tr><th>Tâche</th><th>Durée</th><th>Pilote</th><th>Groupe</th></tr></thead><tbody>${l.slice(0, 60).map(x => `<tr><td>${x.type === 'jalon' ? '<i class="mk"></i>' : ''}${esc(x.name)}</td><td>${x.type === 'jalon' ? 'jalon' : (x.dur ? App.durText(x, x.dur) : x.start && x.end ? 'selon dates' : '5 j') + App.en(x)}</td><td>${esc(x.lead || '')}</td><td>${esc(x.g || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}</form>`;
     }
     const stone = N.k === 'jalon', prev = T.filter(t => t.g === N.g).at(-1) || T.at(-1);
+    const u = r.dur ? r.u || 'j' : N.u, shown = r.dur ? Core.amount(r, r.dur) : N.dur; // lu dans le nom, sinon celui du formulaire
     return `<form class="nw h-${p.hue}" id="nf" data-s="newTask">${kinds}
-      ${field(stone ? 'Nom du jalon' : 'Nom de la tâche', `<input id="n-name" value="${esc(N.name)}" ${v('name')} maxlength="200" autocomplete="off" placeholder="${stone ? 'Prototype validé' : 'Usinage des prototypes'}">`, rd ? `Lu dans le nom : ${esc(rd)}` : stone ? '' : 'Raccourci : « Usinage 10j en 2x8 @Marc » remplit la durée, l’horaire et le pilote.')}
+      ${field(stone ? 'Nom du jalon' : 'Nom de la tâche', `<input id="n-name" value="${esc(N.name)}" ${v('name')} maxlength="200" autocomplete="off" placeholder="${stone ? 'Prototype validé' : 'Usinage des prototypes'}">`, rd ? `Lu dans le nom : ${esc(rd)}` : stone ? '' : 'Raccourci : « Usinage 10j en 2x8 @Marc » remplit la durée, l’horaire et le pilote. En heures : « 3,5h ».')}
       <div class="two">${proj}${grp}</div>
-      <div class="two">${stone ? '' : field('Durée, jours ouvrés' + App.en(r), `<span class="step"><button type="button" data-a="nstep" data-v="-1" aria-label="Plus court">${ico('minus', 15)}</button><input type="text" inputmode="decimal" data-dur maxlength="7" id="n-dur" value="${val(r.dur || N.dur)}" ${v('dur')} title="Décimales acceptées : 0,5 pour une demi-journée" autocomplete="off" ${r.dur ? 'disabled' : ''}><button type="button" data-a="nstep" data-v="1" aria-label="Plus long">${ico('plus', 15)}</button></span>`)}
+      <div class="two">${stone ? '' : `<div class="fd"><span>Durée, ${u === 'h' ? 'heures' : 'jours ouvrés'}${App.en(r)}</span><span class="step"><button type="button" data-a="nstep" data-v="-1" aria-label="Plus court">${ico('minus', 15)}</button><input type="text" inputmode="decimal" data-dur maxlength="7" id="n-dur" value="${val(shown)}" ${v('dur')} aria-label="Durée en ${u === 'h' ? 'heures' : 'jours'}" title="${u === 'h' ? 'En centièmes d’heure : 3,5 pour 3 h 30' : 'Décimales acceptées : 0,5 pour une demi-journée'}" autocomplete="off" ${r.dur ? 'disabled' : ''}><button type="button" data-a="nstep" data-v="1" aria-label="Plus long">${ico('plus', 15)}</button></span>${seg('n-u', [['j', 'Jours'], ['h', 'Heures']], u, 'nunit', 'Unité de la durée', 'wide', r.dur ? 'disabled' : '')}</div>`}
         ${field('Pilote', `<input id="n-lead" list="people" value="${esc(r.lead || N.lead)}" ${v('lead')} autocomplete="off" ${r.lead ? 'disabled' : ''}>`)}
         ${field('Commence', `<select id="n-after" ${v('after')}><option value="${AUTO}" ${N.after === AUTO ? 'selected' : ''}>${prev ? 'Après « ' + esc(prev.name.slice(0, 40)) + ' »' : 'Au début du projet'}</option><option value="${NONE}" ${N.after === NONE ? 'selected' : ''}>À une date fixe</option>${App.groupsOf(p.id).map(g => { const o = T.filter(t => t.g === g.id); return o.length ? `<optgroup label="Après, dans ${esc(g.name)}">${o.map(t => `<option value="${t.id}" ${N.after === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`)}
         ${N.after === NONE ? field(stone ? 'Date' : 'Début', `<input type="date" id="n-start" value="${N.start || iso(App.now())}" ${v('start')}>`) : ''}</div>
       <div class="fd"><span>Criticité</span><span class="cr" role="group" aria-label="Criticité">${[1, 2, 3].map(c => `<button type="button" id="n-c${c}" class="c${c}" data-a="ncrit" data-v="${c}" aria-pressed="${+N.crit === c}"><i></i>${CRIT[c]}</button>`).join('')}</span></div></form>`;
   }
   const newFoot = () => N.k === 'liste' ? `<button class="btn pri" form="nf" ${Core.parseList(N.txt).length ? '' : 'disabled'}>Ajouter ${plural(Core.parseList(N.txt).length, 'ligne')}</button>` : `<span class="l mut">${N.n ? plural(N.n, 'ajout') : ''}</span><button class="btn" form="nf" name="more" value="1" id="n-more">Ajouter et continuer</button><button class="btn pri" form="nf" id="n-ok">Ajouter</button>`;
-  const take = e => { const f = e.dataset.f, n = f === 'dur' && num(e.value); if (f !== 'dur') N[f] = e.value; else if (n > 0) N.dur = Math.min(999, n); }; // une durée illisible laisse la précédente
+  const take = e => { // une durée illisible laisse la précédente ; « 4h » passe en heures
+    const f = e.dataset.f; if (f !== 'dur') return void (N[f] = e.value);
+    const x = Core.typed({ u: N.u === 'h' ? 'h' : undefined }, e.value); if (x) { N.u = x.u || 'j'; N.dur = Core.amount(x, x.dur); }
+  };
+  A.nunit = b => { const u = b.dataset.v; if (u !== N.u) { N.dur = Core.amount({ u }, Core.toDays({ u: N.u }, N.dur)); N.u = u; } paintDlg(); };
   I.nt = e => { take(e); if (/name|txt/.test(e.dataset.f)) paintDlg(); };
   C.nt = e => { const f = e.dataset.f; take(e); if (f === 'p') { N.g = App.groupsOf(N.p).at(-1)?.id || NONE; N.after = AUTO; } paintDlg(); };
   A.nkind = b => { N.k = b.dataset.v; UI.dlg.wide = N.k === 'liste'; $('#dlg').classList.toggle('wide', N.k === 'liste'); paintDlg(); $('#n-name,#n-txt')?.focus(); };
@@ -73,7 +78,7 @@
     const stone = N.k === 'jalon' || r.type === 'jalon', more = { crit: +N.crit };
     if (N.after === NONE) Object.assign(more, { start: N.start || iso(App.now()), deps: [] }); else if (N.after && !r.after) more.deps = [{ id: N.after, type: 'FS', lag: 0 }];
     const keep = U.chain, id = Store.uid(); U.chain = true;
-    Store.commit(() => { if (N.g === NONE) { N.g = newGroup(N.p, N.gn); N.gn = ''; } App.addTask(N.p, N.g, { ...r, type: stone ? 'jalon' : 'tache', dur: r.dur || N.dur, lead: r.lead || N.lead.trim() }, { ...more, id }); }); U.chain = keep;
+    Store.commit(() => { if (N.g === NONE) { N.g = newGroup(N.p, N.gn); N.gn = ''; } App.addTask(N.p, N.g, { ...r, type: stone ? 'jalon' : 'tache', ...(r.dur ? {} : { u: N.u === 'h' ? 'h' : undefined, dur: Core.toDays({ u: N.u, eq: r.eq }, N.dur) }), lead: r.lead || N.lead.trim() }, { ...more, id }); }); U.chain = keep;
     U.filter = U.filter === 'finies' ? 'ouvertes' : U.filter; const name = App.task(id).name;
     if (e.submitter?.name === 'more') { Object.assign(N, { name: '', after: N.after === NONE ? NONE : AUTO, n: N.n + 1 }); $('#n-name').value = ''; App.render(); $('#n-name').focus(); toast(`« ${name} » ajoutée`, true); }
     else { closeDlg(true); U.sel = id; App.render(); App.reveal?.(id); toast(`« ${name} » ajoutée`, true); }
@@ -87,7 +92,7 @@
       const group = n => gid[norm(n)] ??= (id => { s.put('groups/' + id, { id, p: p.id, name: n, o: go++, notes: [] }); return id; })(Store.uid());
       l.forEach(x => {
         const id = Store.uid(), g = x.g ? group(x.g) : N.g === NONE ? group(N.gn.trim() || 'Tâches') : N.g, stone = x.type === 'jalon', dur = stone ? 0 : x.dur || (x.start && x.end ? Math.max(1, cal.toIdx(int(x.end) + 1) - cal.toIdx(int(x.start))) : 5), ref = x.after && (byName[norm(x.after)] || Object.entries(byName).find(([n]) => n.includes(norm(x.after)))?.[1]);
-        s.put('tasks/' + id, { id, p: p.id, g, o: o++, name: x.name.slice(0, 200), type: stone ? 'jalon' : 'tache', dur, ...(x.eq && !stone ? { eq: x.eq } : {}), crit: 2, prog: x.prog || 0, lead: (x.lead || '').slice(0, 60), deps: ref || (!x.start && last) ? [{ id: ref || last, type: 'FS', lag: 0 }] : [], notes: [], ...(x.start ? { start: x.start } : {}) });
+        s.put('tasks/' + id, { id, p: p.id, g, o: o++, name: x.name.slice(0, 200), type: stone ? 'jalon' : 'tache', dur, ...(x.eq && !stone ? { eq: x.eq } : {}), ...(x.u && !stone ? { u: x.u } : {}), crit: 2, prog: x.prog || 0, lead: (x.lead || '').slice(0, 60), deps: ref || (!x.start && last) ? [{ id: ref || last, type: 'FS', lag: 0 }] : [], notes: [], ...(x.start ? { start: x.start } : {}) });
         byName[norm(x.name)] ??= id; last = id;
       });
     });

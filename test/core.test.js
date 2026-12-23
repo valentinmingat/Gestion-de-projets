@@ -276,3 +276,68 @@ test('saisie : décimales avec virgule ou point', () => {
   assert.deepEqual(C.parse('Relevé après Montage 0,25j'), { type: 'tache', dur: .25, lead: null, after: 'Montage', name: 'Relevé' });
   assert.deepEqual(C.parseList('Tâche\tDurée\nRelevé\t0,2 j\nPose\t2,5\nEssai\t0.5 sem').map(x => x.dur), [.2, 2.5, 2.5]);
 });
+
+/* ---------- Durées en heures : 8 h par jour et par équipe, heures en centièmes (3,5 h = 3 h 30) ---------- */
+const H = (id, h, deps = [], o = {}) => T(id, h / (8 * (o.eq || 1)), deps, { u: 'h', ...o });
+test('heures : conversion dans les deux sens, une journée vaut 8 h par équipe', () => {
+  assert.equal(C.amount(T('a', 5)), 5);
+  assert.equal(C.amount(H('a', 3.5)), 3.5);
+  assert.equal(C.amount(T('a', 1, [], { u: 'h', eq: 2 })), 16);
+  assert.equal(C.toDays({ u: 'h' }, 3.5), .4375);
+  assert.equal(C.toDays({ u: 'h', eq: 3 }, 12), .5);
+  assert.equal(C.toDays({}, 3.5), 3.5);
+  for (const eq of [1, 2, 3]) for (const h of [.25, 1.33, 3.33, 7.77, 123.45]) assert.equal(C.amount(H('a', h, [], { eq })), h, `${h} h en ${eq} équipes`);
+});
+test('heures : deux tâches de 4 h tiennent dans la même journée, la troisième passe au lendemain', () => {
+  const pl = C.plan(P(), [H('a', 4), H('b', 4, ['a']), H('c', 4, ['b'])]);
+  assert.deepEqual(['a', 'b', 'c'].map(i => span(pl, i)[0]), ['2026-01-05', '2026-01-05', '2026-01-06']);
+});
+test('heures : des tiers de journée (8 h en 3×8) retombent juste en fin de jour', () => {
+  const l = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i, all) => H(id, 8, i ? [all[i - 1]] : [], { eq: 3 })), pl = C.plan(P(), l);
+  assert.deepEqual(l.map(t => span(pl, t.id)[0].slice(-2)), ['05', '05', '05', '06', '06', '06', '07']);
+  assert.deepEqual(l.map(t => span(pl, t.id)[1].slice(-2)), ['05', '05', '05', '06', '06', '06', '07']);
+});
+test('heures : fin choisie et tâche déplacée, sans perdre les fractions', () => {
+  const t = H('a', 3.5), pl = C.plan(P(), [t]), u = C.until(t, pl, C.toInt('2026-01-07'));
+  assert.equal(C.amount({ ...t, ...u }), 19.5);
+  const a = H('a', 3.5), b = H('b', 2, ['a']), p2 = C.plan(P(), [a, b]), moved = { ...b, ...C.onDay(b, p2, C.toInt('2026-01-08')) };
+  assert.equal(span(C.plan(P(), [a, moved]), 'b')[0], '2026-01-08');
+});
+test('heures : changer d’horaire garde le nombre d’heures, tâche pas commencée, en cours ou finie', () => {
+  for (const past of [0, 4, Infinity]) {
+    const t = H('a', 80), two = { ...t, ...C.shift(t, 2, past) }, three = { ...two, ...C.shift(two, 3, past) }, back = { ...three, ...C.shift(three, 1, past) };
+    assert.deepEqual([two, three, back].map(x => C.amount(x)), [80, 80, 80], 'jours passés : ' + past);
+    assert.ok(Math.abs(back.dur - t.dur) < 1e-9);
+  }
+  assert.equal(C.shift(H('a', 80), 2, 0).dur, 5);
+  assert.equal(C.shift(H('a', 80), 2, 4).dur, 7); // 4 jours faits, les 48 h restantes à 16 h par jour
+  const t = H('a', 80), two = { ...t, ...C.shift(t, 2, 4) };
+  assert.equal(C.toDays(two, 96), 8); // 16 h de plus : un jour de 2×8 de plus
+});
+test('heures : saisie « 3,5h » ou « 16 heures en 2x8 » dans le nom', () => {
+  assert.deepEqual(C.parse('Usinage 3,5h @Marc'), { type: 'tache', dur: .4375, lead: 'Marc', after: null, u: 'h', name: 'Usinage' });
+  const r = C.parse('Montage 16 heures en 2x8'); assert.deepEqual([r.dur, r.u, r.eq, r.name], [1, 'h', 2, 'Montage']);
+  const s = C.parse('Contrôle après Usinage 2h'); assert.deepEqual([s.dur, s.after, s.name], [.25, 'Usinage', 'Contrôle']);
+  assert.equal(C.parse('Essai 10j').u, undefined);
+});
+test('heures : lues dans un tableau collé, colonne en heures ou valeurs « 16h »', () => {
+  const a = C.parseList('Tâche\tDurée (h)\nPerçage\t3,5\nMontage\t16'); assert.deepEqual(a.map(x => [x.name, x.dur, x.u]), [['Perçage', .4375, 'h'], ['Montage', 2, 'h']]);
+  const b = C.parseList('Tâche\tDurée\tHoraire\nPerçage\t3,5 h\t\nMontage\t16h\t2x8\nÉtude\t5\t'); assert.deepEqual(b.map(x => [x.dur, x.u, x.eq]), [[.4375, 'h', undefined], [1, 'h', 2], [5, undefined, undefined]]);
+  const c = C.parseList('Tâche\tDurée (j ouvrés)\tDurée (h)\nPerçage\t0,44\t3,5\nÉtude\t5\t'); assert.deepEqual(c.map(x => [x.dur, x.u]), [[.4375, 'h'], [5, undefined]]); // l’export du site, recollé
+  const d = C.parseList('Perçage\t3,5h\nMontage\t16h'); assert.deepEqual(d.map(x => [x.name, x.dur, x.u]), [['Perçage', .4375, 'h'], ['Montage', 2, 'h']]);
+});
+test('heures : ce qu’on tape dans le champ durée, avec ou sans unité', () => {
+  assert.deepEqual(C.typed({ u: 'h', dur: 1 }, '3,5'), { dur: .4375, u: 'h' });
+  assert.deepEqual(C.typed({ dur: 1 }, '4h'), { dur: .5, u: 'h' });
+  assert.deepEqual(C.typed({ u: 'h', dur: 1 }, '2 j'), { dur: 2, u: undefined });
+  assert.deepEqual(C.typed({ dur: 1 }, '0,5'), { dur: .5, u: undefined });
+  assert.deepEqual(C.typed({ dur: 1, eq: 2 }, '8 heures'), { dur: .5, u: 'h' });
+  for (const s of ['abc', '0', '-2', '']) assert.equal(C.typed({ dur: 1 }, s), null, s);
+  assert.equal(C.typed({ dur: 1 }, '5000').dur, 999);
+});
+test('heures : une chaîne de petites durées garde des marges exactement nulles, jamais négatives', () => {
+  for (const [h, eq] of [[1, 3], [8, 3], [1, 2], [.25, 1], [3.33, 1], [7.77, 3]]) {
+    const l = Array.from({ length: 40 }, (_, i) => H('t' + i, h, i ? ['t' + (i - 1)] : [], { eq })), pl = C.plan(P(), l);
+    assert.deepEqual(l.filter(t => pl.map[t.id].slack !== 0).map(t => [t.id, pl.map[t.id].slack]), [], `${h} h en ${eq} équipes`);
+  }
+});

@@ -82,7 +82,8 @@ const Couleurs = (() => {
       'panel-line': mix(pInk, p.panel, .22), 'panel-hover': mix(pInk, p.panel, .08), 'panel-alert': ensure(pDark ? '#F2B5A7' : '#B3261E', [p.panel, mix(pInk, p.panel, .08)], 4.5, pInk),
       danger: ensure(dark ? '#F0A39A' : '#B3261E', read, 4.5, p.ink), 'danger-soft': mix(dark ? '#F0A39A' : '#B3261E', p.card, dark ? .16 : .1)
     };
-    const L = dark ? [.43, .64, .84] : [.83, .56, .37], K = dark ? [.75, 1, .7] : [.55, 1, .9], hues = {};
+    /* Nuances 1, 2, 3 = criticité faible, moyenne, forte : toujours de la plus claire à la plus foncée, thèmes sombres compris */
+    const L = dark ? [.88, .69, .52] : [.83, .56, .37], K = dark ? [.65, 1, .85] : [.55, 1, .9], hues = {};
     for (const [k, { h, c }] of Object.entries(HUES)) {
       const o = {};
       L.forEach((l, i) => {
@@ -92,6 +93,8 @@ const Couleurs = (() => {
       const base = oklch(dark ? .66 : .56, c, h);
       o.line = ensure(base, surf, 3, dark ? W : B); o.soft = mix(o.line, p.card, dark ? .22 : .14);
       o.ink = ensure(base, [...read, o.soft], 4.5, p.ink);
+      /* strong : la nuance qui ressort le plus sur le fond, pour les dessins qui ne disent rien de la criticité */
+      o.strong = o[dark ? 1 : 3]; o.onStrong = o[dark ? 'on1' : 'on3'];
       hues[k] = o;
     }
     return { id: p.id, name: p.name, dark, v, hues };
@@ -101,7 +104,7 @@ const Couleurs = (() => {
   function css(id) {
     const t = theme(id);
     return `:root{color-scheme:${t.dark ? 'dark' : 'light'};${Object.entries(t.v).map(([k, x]) => `--${k}:${x}`).join(';')}}` +
-      Object.entries(t.hues).map(([k, o]) => `.h-${k}{${[1, 2, 3].map(i => `--h${i}:${o[i]};--o${i}:${o['on' + i]}`).join(';')};--hl:${o.line};--hs:${o.soft};--hi:${o.ink}}`).join('');
+      Object.entries(t.hues).map(([k, o]) => `.h-${k}{${[1, 2, 3].map(i => `--h${i}:${o[i]};--o${i}:${o['on' + i]}`).join(';')};--hl:${o.line};--hs:${o.soft};--hi:${o.ink};--hb:${o.strong};--ob:${o.onStrong}}`).join('');
   }
 
   /* ---------- Habillage de la page (navigateur) ----------

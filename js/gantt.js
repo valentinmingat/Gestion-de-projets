@@ -117,7 +117,7 @@
       if (r.k === 'g') return `<div class="gl g ${hue}" data-key="${r.key}" data-grow="${r.id}" data-p="${r.p.id}" ${st}>${fold}<input class="nm" id="gn-${r.id}" value="${esc(r.name)}" data-c="name" data-k="group" data-id="${r.id}" aria-label="Nom du groupe">${ib('ellipsis', 'Fiche du groupe ' + r.name, `data-a="fiche" data-k="group" data-id="${r.id}" id="gm-${r.id}"`, 16)}</div>`;
       if (r.k === 'a') return `<div class="gl a" data-key="${r.key}" ${st}>${App.adder(r.p.id, r.id)}</div>`;
       return `<div class="gl t ${hue}${r.id === U.sel ? ' on' : ''}" data-key="${r.id}" data-row="${r.id}" data-p="${r.p.id}" ${st}><span class="grip" title="Glisser pour déplacer, ou Alt + flèches">${ico('grip-vertical', 15)}</span><button class="sw c${r.t.crit || 2}${r.m.stone ? ' dia' : ''}" id="gs-${r.id}" data-a="critPop" data-id="${r.id}" aria-label="Criticité ${App.CRIT[r.t.crit || 2].toLowerCase()}, modifier" title="Criticité ${App.CRIT[r.t.crit || 2].toLowerCase()}"></button>
-        <input class="nm" id="gt-${r.id}" value="${esc(r.name)}" title="${esc(r.name)}" data-c="name" data-k="task" data-id="${r.id}" aria-label="Nom de la tâche">${r.m.stone ? '<span class="du">jalon</span>' : `${App.x8(r.t) && `<small class="tn">${App.x8(r.t)}</small>`}<label class="du"><input id="gd-${r.id}" type="text" inputmode="decimal" data-dur maxlength="7" value="${val(r.m.d)}" data-c="dur" data-id="${r.id}" aria-label="Durée de ${esc(r.name)} en jours ouvrés">j</label>`}${ib('ellipsis', 'Fiche de ' + r.name, `data-a="fiche" data-k="task" data-id="${r.id}" id="go-${r.id}"`, 16)}</div>`;
+        <input class="nm" id="gt-${r.id}" value="${esc(r.name)}" title="${esc(r.name)}" data-c="name" data-k="task" data-id="${r.id}" aria-label="Nom de la tâche">${r.m.stone ? '<span class="du">jalon</span>' : `${App.x8(r.t) && `<small class="tn">${App.x8(r.t)}</small>`}<label class="du"><input id="gd-${r.id}" type="text" inputmode="decimal" data-dur maxlength="7" value="${val(Core.amount(r.t, r.m.d))}" data-c="dur" data-id="${r.id}" aria-label="Durée de ${esc(r.name)} en ${r.t.u === 'h' ? 'heures' : 'jours ouvrés'}">${r.t.u === 'h' ? 'h' : 'j'}</label>`}${ib('ellipsis', 'Fiche de ' + r.name, `data-a="fiche" data-k="task" data-id="${r.id}" id="go-${r.id}"`, 16)}</div>`;
     }).join('');
   }
 
@@ -175,7 +175,7 @@
   }
 
   /* ---------- Gestes : déplacer, étirer, relier, dessiner, élargir le tableau ---------- */
-  const redraw = () => { G.rows = rowsOf(); morph($('#gchart'), chart(G.rows, G.s)); G.rows.forEach(r => { const i = r.k === 't' && !r.m.stone && document.getElementById('gd-' + r.id); if (i && i.value !== val(r.m.d)) i.value = val(r.m.d); }); };
+  const redraw = () => { G.rows = rowsOf(); morph($('#gchart'), chart(G.rows, G.s)); G.rows.forEach(r => { const i = r.k === 't' && !r.m.stone && document.getElementById('gd-' + r.id); if (i && i.value !== val(Core.amount(r.t, r.m.d))) i.value = val(Core.amount(r.t, r.m.d)); }); };
   function gesture(e, el, move, end) {
     const x0 = e.clientX, y0 = e.clientY; let raf = 0; moved = false;
     const mv = ev => {
@@ -219,7 +219,7 @@
     gesture(e, c, ev => {
       n = shift(ev); const part = rs ? Core.stretch(t, pl, +rs.dataset.rs, n) : Core.onDay(t, pl, m.s + n);
       App.ghost = { id, p: t.p, part }; redraw(); const z = App.planOf(t.p), k = z.map[id], d = z.e - pl.e, l = part.deps?.find(x => x.id === k.by);
-      tip(ev, `<b>${m.stone ? D.week(k.e) : D.span(k.s, k.e)}</b>${m.stone ? '' : ', ' + plural(k.d, 'jour')}${l && (!rs || l.id !== was?.id || l.lag !== was.lag) ? `<br>${esc(UI.cap(App.lagText(l, id)))}` : ''}${d ? `<br>Fin du projet : ${D.short(z.e)} (${d > 0 ? '+' : '−'} ${Math.abs(d)} j)` : ''}`);
+      tip(ev, `<b>${m.stone ? D.week(k.e) : D.span(k.s, k.e)}</b>${m.stone ? '' : ', ' + App.durSaid(t, k.d)}${l && (!rs || l.id !== was?.id || l.lag !== was.lag) ? `<br>${esc(UI.cap(App.lagText(l, id)))}` : ''}${d ? `<br>Fin du projet : ${D.short(z.e)} (${d > 0 ? '+' : '−'} ${Math.abs(d)} j)` : ''}`);
     }, (_, ok) => {
       const gh = App.ghost; App.ghost = null; if (!ok || !gh) return ok === false && gh ? redraw() : undefined;
       if (rs) App.patchTask(id, gh.part); else if (n) App.moveTo(id, m.s + n);
@@ -244,7 +244,7 @@
   document.addEventListener('focusin', e => { const r = e.target.closest?.('.gl.t'); if (!r || U.view !== 'gantt' || App.ghost) return; if (U.sel !== r.dataset.row) { U.sel = r.dataset.row; App.render(); } App.reveal(r.dataset.row); });
   App.Keys.gantt = e => {
     const id = document.activeElement?.dataset?.bar || U.sel, t = id && App.task(id), k = e.key, d = { ArrowRight: 1, ArrowLeft: -1 }[k];
-    if (t && d && !Store.ro) { const m = App.at(id), c = m.cal; if (e.shiftKey) { if (!m.stone) App.patchTask(id, { dur: Core.step(m.d, d) }, 'dur' + id); } else App.moveTo(id, c.toDay(c.toIdx(m.s) + d), 'jour' + id); return true; }
+    if (t && d && !Store.ro) { const m = App.at(id), c = m.cal; if (e.shiftKey) { if (!m.stone) App.patchTask(id, { dur: App.stepDur(App.task(id), m.d, d) }, 'dur' + id); } else App.moveTo(id, c.toDay(c.toIdx(m.s) + d), 'jour' + id); return true; }
     if (t && (k === 'Delete' || k === 'Backspace')) { A.delTask({ dataset: { id } }); return true; }
     if (k === '+' || k === '=') { zoomTo(Math.min(48, G.s.ppd * 1.4)); return true; } if (k === '-') { zoomTo(Math.max(1.2, G.s.ppd / 1.4)); return true; }
     if (k === 't') { A.toToday(); return true; } if (k === 'c') { A.critical(); return true; }

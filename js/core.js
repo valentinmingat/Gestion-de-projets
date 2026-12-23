@@ -24,8 +24,10 @@ const Core = (() => {
     return holCache[y] = new Set([at(1, 1), p + 1, at(5, 1), at(5, 8), p + 39, p + 50, at(7, 14), at(8, 15), at(11, 1), at(11, 11), at(12, 25)]);
   }
 
-  /* Arrondis : au dix-millième pour les calculs (0,1 + 0,2 reste 0,3), au centième pour ce qui est saisi */
-  const q = x => Math.round(x * 1e4) / 1e4, r2 = x => Math.round(x * 100) / 100, E = 1e-6;
+  /* Arrondis : au milliardième de jour pour les calculs (0,1 + 0,2 reste 0,3 ; des tiers de journée s'enchaînent sans
+     dériver), au centième pour ce qui est saisi. E : en dessous, c'est un reste de calcul ; gap : une marge ou un
+     décalage, ramené à zéro dans ce cas. */
+  const q = x => Math.round(x * 1e9) / 1e9, r2 = x => Math.round(x * 100) / 100, E = 1e-5, nil = x => Math.abs(x) < E ? 0 : q(x);
 
   /* Calendrier ouvré. Un indice i compte les jours travaillés, avec une fraction de journée : 3,5 = milieu du 4e jour.
      sam : la tâche travaille aussi le samedi. Dimanches et jours fériés restent chômés. */
@@ -52,19 +54,32 @@ const Core = (() => {
   /* ---------- Liens ----------
      Le décalage se compte dans le calendrier de la tâche qui suit : c'est elle qu'il déplace. */
   const TYPES = { FS: 'Fin → Début', SS: 'Début → Début', FF: 'Fin → Fin', SF: 'Début → Fin' };
-  const len = t => t.type === 'jalon' ? 0 : Math.max(.01, r2(t.dur || 1)), sat = t => !!t.we?.includes('sam');
+  const len = t => t.type === 'jalon' ? 0 : t.u === 'h' ? Math.max(.001, q(t.dur || 1)) : Math.max(.01, r2(t.dur || 1)), sat = t => !!t.we?.includes('sam');
   /* Horaire : une équipe (journée), deux (2×8) ou trois (3×8). La durée enregistrée est toujours celle du planning.
      spent : jours déjà passés d'une tâche commencée, qu'un changement d'horaire ne touche plus. Aucun si un lien tient sa fin : c'est
      son début qui bouge. Infini : elle est terminée, ou sa fin est passée.
      shift : la tâche passe à n équipes, sa durée et ses estimations changent d'autant. Sans arrondi, pour revenir au point de départ. */
   const teams = t => t.eq === 2 || t.eq === 3 ? t.eq : 1;
+  /* Durée dans l'unité de la tâche : en jours, ou en heures (u = 'h') à raison de 8 h par jour et par équipe. Le planning
+     compte toujours en jours (dur). En heures, c'est la charge : elle ne change pas avec l'horaire. ha rattrape les jours
+     déjà passés d'une tâche commencée, faits sous un autre horaire.
+     amount : d jours de la tâche, dans son unité. toDays : l'inverse. typed : ce qu'on tape dans un champ durée. */
+  const HPD = 8, day8 = t => HPD * teams(t), amount = (t, d = t.dur) => t.u === 'h' ? r2(d * day8(t) - (t.ha || 0)) : r2(d);
+  const toDays = (t, v) => t.u === 'h' ? (v + (t.ha || 0)) / day8(t) : v;
+  function typed(t, s) {
+    const m = String(s).trim().replace(/\s+/g, '').replace(',', '.').match(/^(\d+(?:\.\d*)?|\.\d+)(h|heures?|j|jours?)?$/i), v = m && r2(+m[1]);
+    if (!(v > 0)) return null; const u = m[2] ? /^h/i.test(m[2]) ? 'h' : undefined : t.u;
+    return { dur: Math.min(999, toDays({ ...t, u }, v)), u };
+  }
   function spent(t, pl, now = today()) {
     if (done(t)) return Infinity; const m = pl.map[t.id], tail = (t.deps || []).some(l => pl.map[l.id] && l.type[1] === 'F'), x = t.prog > 0 && !tail ? q(m.cal.toIdx(now) - m.S) : 0;
     return x >= m.d ? Infinity : Math.max(0, x);
   }
   function shift(t, n, past = 0) {
-    const by = v => { const x = v > past ? past + (v - past) * teams(t) / n : v; return Math.abs(x - q(x)) < 1e-9 ? q(x) : x; }, o = { eq: n > 1 ? n : undefined, dur: Math.min(999, by(t.dur || 1)) };
+    const by = v => { const x = v > past ? past + (v - past) * teams(t) / n : v; return Math.abs(x - q(x)) < 1e-12 ? q(x) : x; }, o = { eq: n > 1 ? n : undefined, dur: Math.min(999, by(t.dur || 1)) };
     ['eo', 'em', 'ep'].forEach(k => { if (t[k] > 0) o[k] = by(t[k]); });
+    const done8 = Math.min(past, t.dur || 1);
+    if (t.u === 'h' && done8 > 0) o.ha = r2((t.ha || 0) + HPD * done8 * (n - teams(t))) || undefined;
     return o;
   }
   /* Début imposé par un lien à une tâche de calendrier c et de durée d ; p : la tâche qui précède */
@@ -119,7 +134,7 @@ const Core = (() => {
       if (t.start) {
         const x = c.toIdx(toInt(t.start)) + (eod ? 1 : 0);
         if (!deps.length) { m.hand = x !== S; S = x; }
-        else if (x > S) { m.add = q(x - S); S = x; } // date posée sur une tâche reliée : elle compte comme un décalage en plus
+        else if (x > S) { m.add = nil(x - S); S = x; } // date posée sur une tâche reliée : elle compte comme un décalage en plus
       }
       m.S = S; m.F = q(S + d); m.a = eod ? c.end(S) : c.start(S); m.b = stone ? m.a : c.end(m.F);
       m.s = eod ? c.last(S) : c.first(S); m.e = stone ? m.s : c.last(m.F);
@@ -133,7 +148,7 @@ const Core = (() => {
         const j = map[to]; if (j.LS == null) return;
         LS = Math.min(LS, allow(l, lag(l, to), m, j, j.LS)); fl = Math.min(fl, allow(l, lag(l, to), m, j, j.S));
       });
-      m.LS = LS; m.LF = q(LS + m.d); m.slack = q(LS - m.S); m.freeSlack = Math.max(0, q(fl - m.S)); m.crit = m.slack < .005;
+      m.LS = LS; m.LF = q(LS + m.d); m.slack = nil(LS - m.S); m.freeSlack = Math.max(0, nil(fl - m.S)); m.crit = m.slack < .005;
       m.ls = m.eod ? c.last(LS) : c.first(LS); m.le = m.stone ? m.ls : c.last(m.LF); m.lb = m.stone ? m.le + (m.eod ? 1 : 0) : c.end(m.LF);
     }
     let first = null, last = null;
@@ -150,7 +165,7 @@ const Core = (() => {
     const m = pl.map[t.id], live = (t.deps || []).filter(l => pl.map[l.id]); S = q(S);
     if (!live.length) return S === m.S ? {} : { start: toIso(m.cal.first(S)) };
     const zero = new Map(live.map(l => [l, need(l, pl.map[l.id], m.cal, d, 0)])), at = l => q(zero.get(l) + pl.lag(l, t.id)), top = live.reduce((x, y) => at(y) > at(x) ? y : x);
-    return { start: undefined, deps: t.deps.map(l => zero.has(l) ? { ...l, lag: at(l) > S || l === top ? r2(S - zero.get(l)) : pl.lag(l, t.id) } : l) };
+    return { start: undefined, deps: t.deps.map(l => zero.has(l) ? { ...l, lag: at(l) > S || l === top ? nil(S - zero.get(l)) : pl.lag(l, t.id) } : l) };
   }
   /* onDay : la tâche commence (ou le jalon tombe) ce jour-là, à la même fraction de journée */
   function onDay(t, pl, day) {
@@ -159,7 +174,7 @@ const Core = (() => {
   }
   /* until : la tâche finit ce jour-là sans changer de début. Null si c'est avant le début. */
   function until(t, pl, day) {
-    const m = pl.map[t.id], c = m.cal, k = c.toIdx(day + 1) - c.toIdx(m.e + 1), rest = r2(c.toIdx(day + 1) - m.S), d = m.d + k > 0 ? r2(m.d + k) : rest;
+    const m = pl.map[t.id], c = m.cal, k = c.toIdx(day + 1) - c.toIdx(m.e + 1), rest = q(c.toIdx(day + 1) - m.S), d = m.d + k > 0 ? q(m.d + k) : rest;
     return d > 0 ? { ...place(t, pl, m.S, d), dur: d } : null;
   }
   /* stretch : un bord de la barre glisse de n jours (side 1 : la fin, -1 : le début). La durée tombe sur un nombre entier. */
@@ -225,9 +240,13 @@ const Core = (() => {
     const r = { type: 'tache', dur: null, lead: null, after: null };
     s = ' ' + s.trim() + ' ';
     s = s.replace(/^\s*(?:jalon\s*:?|◆)\s+/i, () => { r.type = 'jalon'; return ' '; });
-    s = s.replace(/\s(?:apr[eè]s|>)\s+(.+?)(?=\s@|\s\d+(?:[.,]\d+)?\s*(?:j|jours?|s|sem|semaines?|mois)\s|\s$)/i, (_, a) => { r.after = a.trim().replace(/^[«"]\s*|\s*[»"]$/g, ''); return ' '; });
+    s = s.replace(/\s(?:apr[eè]s|>)\s+(.+?)(?=\s@|\s\d+(?:[.,]\d+)?\s*(?:h|heures?|j|jours?|s|sem|semaines?|mois)\s|\s$)/i, (_, a) => { r.after = a.trim().replace(/^[«"]\s*|\s*[»"]$/g, ''); return ' '; });
     s = s.replace(/\s@([^\s@]+(?:\s\p{Lu}[^\s@]*)*)/u, (_, a) => { r.lead = a.trim(); return ' '; });
-    s = s.replace(/\s(\d+(?:[.,]\d+)?)\s*(jours?|j|semaines?|sem|s|mois)(?:\s+en\s+([23])\s?[x×*]\s?8)?\s/i, (_, n, u, e) => { r.dur = r2(n.replace(',', '.') * (/^j/i.test(u) ? 1 : /^s/i.test(u) ? 5 : 21)); if (e) r.eq = +e; return ' '; });
+    s = s.replace(/\s(\d+(?:[.,]\d+)?)\s*(heures?|h|jours?|j|semaines?|sem|s|mois)(?:\s+en\s+([23])\s?[x×*]\s?8)?\s/i, (_, n, u, e) => {
+      const v = n.replace(',', '.'); if (e) r.eq = +e;
+      if (/^h/i.test(u)) { r.u = 'h'; r.dur = toDays(r, r2(+v)); } else r.dur = r2(v * (/^j/i.test(u) ? 1 : /^s/i.test(u) ? 5 : 21));
+      return ' ';
+    });
     r.name = s.replace(/\s+/g, ' ').trim();
     if (r.name) r.name = r.name[0].toUpperCase() + r.name.slice(1);
     return r;
@@ -237,19 +256,20 @@ const Core = (() => {
      Une ligne finie par « : » ouvre un groupe. Avec des tabulations, les colonnes sont reconnues
      par leur titre, ou devinées d'après leur contenu. */
   const flatten = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const COLUMNS = [['name', /^(taches?|noms?|activites?|designation|libelle|intitule|actions?|task|name|jalons?)\b/], ['g', /^(groupes?|phases?|lots?|etapes?|categorie|group)\b/], ['dur', /^(duree|charge|nb|nombre|jours|duration)\b/], ['lead', /^(pilotes?|responsables?|resp|porteurs?|qui|ressources?|owner|assigne)\b/], ['start', /^(debut|date de debut|demarrage|start)\b/], ['end', /^(fin|date de fin|finish|end|echeance|date)\b/], ['prog', /^(avancement|%|progression|realise)/], ['eq', /^(horaires?|equipes?)\b/]];
+  const COLUMNS = [['name', /^(taches?|noms?|activites?|designation|libelle|intitule|actions?|task|name|jalons?)\b/], ['g', /^(groupes?|phases?|lots?|etapes?|categorie|group)\b/], ['hours', /^(?:(?:duree|charge|nb|nombre)\s*)?(?:d\W?\s*)?\(?\s*(?:h|heures?)\b/], ['dur', /^(duree|charge|nb|nombre|jours|duration)\b/], ['lead', /^(pilotes?|responsables?|resp|porteurs?|qui|ressources?|owner|assigne)\b/], ['start', /^(debut|date de debut|demarrage|start)\b/], ['end', /^(fin|date de fin|finish|end|echeance|date)\b/], ['prog', /^(avancement|%|progression|realise)/], ['eq', /^(horaires?|equipes?)\b/]];
   function readDate(v) {
     let m = v.match(/^(\d{4})-(\d\d)-(\d\d)$/), y, mo, d;
     if (m) [, y, mo, d] = m.map(Number); else if (m = v.match(/^(?:\p{L}+\.?\s+)?(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d\d)$/u)) { [, d, mo, y] = m.map(Number); if (y < 100) y += 2000; } else return null;
     const t = new Date(Date.UTC(y, mo - 1, d)); return mo && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d && y > 1999 && y < 2100 ? toIso(t / DAY) : null;
   }
-  const readDur = v => { const m = v.replace(',', '.').match(/^(\d+(?:\.\d+)?)\s*(j|jours?|jrs?|d|days?|s|sem|semaines?|w|m|mois)?\.?(?:\s*ouvr\S*)?\s*\??$/i); return m ? r2(m[1] * (/^(s|w)/i.test(m[2] || '') ? 5 : /^m/i.test(m[2] || '') ? 21 : 1)) : null; };
+  const readDur = v => { const m = v.replace(',', '.').match(/^(\d+(?:\.\d+)?)\s*(h|heures?|j|jours?|jrs?|d|days?|s|sem|semaines?|w|m|mois)?\.?(?:\s*ouvr\S*)?\s*\??$/i); return m ? r2(m[1] * (/^(s|w)/i.test(m[2] || '') ? 5 : /^m/i.test(m[2] || '') ? 21 : 1)) : null; };
+  const inHours = v => /^\s*[\d.,]+\s*h/i.test(v); // « 16h » : readDur rend alors des heures
   const readEq = v => +(v.match(/^(?:en\s+)?([23])\s?[x×*]\s?8\b/i)?.[1] || 0) || undefined; // « 2x8 », « 3 × 8 »
   function parseList(text) {
     const lines = String(text).split(/\r?\n/).filter(l => l.trim()), tab = lines.filter(l => l.includes('\t')).length > lines.length / 2, out = []; let g = '';
     const push = r => { if (r.name) out.push({ g, ...r }); };
     if (!tab) {
-      lines.forEach(l => { const h = l.match(/^\s*(?:#+\s*)?(.+?)\s*:\s*$/) || l.match(/^\s*#+\s*(.+?)\s*$/); if (h) g = h[1]; else { const r = parse(l.replace(/^\s*(?:[-*•–]|\d+[.)])\s+/, '')); push({ name: r.name, type: r.type, dur: r.dur, eq: r.eq, lead: r.lead, after: r.after }); } });
+      lines.forEach(l => { const h = l.match(/^\s*(?:#+\s*)?(.+?)\s*:\s*$/) || l.match(/^\s*#+\s*(.+?)\s*$/); if (h) g = h[1]; else { const r = parse(l.replace(/^\s*(?:[-*•–]|\d+[.)])\s+/, '')); push({ name: r.name, type: r.type, dur: r.dur, u: r.u, eq: r.eq, lead: r.lead, after: r.after }); } });
       return out;
     }
     const cells = lines.map(l => l.split('\t').map(c => c.trim().replace(/^"|"$/g, ''))), heads = cells[0].map(c => COLUMNS.find(([, re]) => re.test(flatten(c)))?.[0]), titled = heads.filter(h => h && h !== 'eq').length > 1 || (heads.includes('name') && !cells[0].some(c => readDate(c) || readDur(c) != null));
@@ -259,7 +279,7 @@ const Core = (() => {
       const share = (i, f) => { const v = data.map(r => r[i]).filter(Boolean); return v.length ? v.filter(f).length / v.length : 0; };
       for (let i = 0; i < n; i++) {
         if (share(i, readDate) > .6) role.start == null ? role.start = i : role.end ??= i;
-        else if (share(i, v => readDur(v) != null) > .6) role.dur ??= i;
+        else if (share(i, v => readDur(v) != null) > .6) role[share(i, inHours) > .6 ? 'hours' : 'dur'] ??= i;
         else if (share(i, readEq) > .6) role.eq ??= i;
         else if (share(i, Boolean)) role.name == null ? role.name = i : role.lead ??= i;
       }
@@ -267,11 +287,11 @@ const Core = (() => {
     if (role.name == null) return out;
     const lone = r => r && r.filter(Boolean).length === 1;
     data.forEach((r, i) => {
-      const get = k => role[k] == null ? '' : r[role[k]] || '', name = get('name').replace(/^\s*\d+(?:\.\d+)*[.)]?\s+(?=\D)/, ''), start = readDate(get('start')), end = readDate(get('end')), d = readDur(get('dur')), p = parseInt(get('prog'), 10);
+      const get = k => role[k] == null ? '' : r[role[k]] || '', name = get('name').replace(/^\s*\d+(?:\.\d+)*[.)]?\s+(?=\D)/, ''), start = readDate(get('start')), end = readDate(get('end')), p = parseInt(get('prog'), 10), hv = readDur(get('hours')), d = hv ?? readDur(get('dur')), u = hv != null || inHours(get('dur')) ? 'h' : undefined, eq = readEq(get('eq'));
       if (get('g')) g = get('g');
       if (role.g == null && name && lone(r) && !/^jalon\b/i.test(name) && data[i + 1] && !lone(data[i + 1])) { g = name.replace(/\s*:\s*$/, ''); return; } // ligne de titre seule, suivie de tâches
       const stone = d === 0 || (d == null && !start && !!end && /jalon|revue|valid|livr/i.test(name)) || /^jalon\b/i.test(name);
-      push({ name: name.replace(/^jalon\s*:?\s*/i, x => name.length > x.length ? '' : x), type: stone ? 'jalon' : 'tache', dur: stone ? 0 : d, eq: stone ? undefined : readEq(get('eq')), lead: get('lead') || null, start: start || (stone ? end : null), end: stone ? null : end, prog: p >= 0 && p <= 100 ? p : null });
+      push({ name: name.replace(/^jalon\s*:?\s*/i, x => name.length > x.length ? '' : x), type: stone ? 'jalon' : 'tache', dur: stone ? 0 : u && d != null ? toDays({ u, eq }, d) : d, u: stone ? undefined : u, eq: stone ? undefined : eq, lead: get('lead') || null, start: start || (stone ? end : null), end: stone ? null : end, prog: p >= 0 && p <= 100 ? p : null });
     });
     return out;
   }
@@ -282,7 +302,7 @@ const Core = (() => {
     const linked = new Set(); tasks.forEach(t => (t.deps || []).forEach(l => { linked.add(l.id); linked.add(t.id); }));
     tasks.forEach(t => {
       const m = pl.map[t.id]; if (done(t)) return;
-      const n = v => String(v).replace('.', ',') + (v >= 2 ? ' jours ouvrés' : ' jour ouvré');
+      const n = v => String(r2(v)).replace('.', ',') + (v >= 2 ? ' jours ouvrés' : ' jour ouvré');
       if (t.due && m.e > toInt(t.due)) add('due', t, 'Finit ' + n(Math.max(1, pl.cal.toIdx(m.e) - pl.cal.toIdx(toInt(t.due)))) + ' après son échéance');
       if (m.e < now) add('late', t, m.stone ? 'Jalon passé et non atteint' : 'Aurait dû finir il y a ' + n(Math.max(1, pl.cal.toIdx(now) - pl.cal.toIdx(m.e))), 'extend');
       else if (m.s < now && !t.prog && !m.stone) add('start', t, 'Devait démarrer, avancement encore à 0 %', 'shift');
@@ -346,6 +366,6 @@ const Core = (() => {
     return { xy, routes };
   }
 
-  return { toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
+  return { toInt, toIso, today, dow, isoWeek, holidays, calendar, TYPES, len, sat, teams, HPD, amount, toDays, typed, spent, shift, order, wouldLoop, plan, place, onDay, until, stretch, step, r2, done, expected, progress, status, has3, te, phi, risk, chance, parse, parseList, check, layout };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

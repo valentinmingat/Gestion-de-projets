@@ -8,14 +8,20 @@
 
   /* « En retard, sur le chemin critique » */
   const about = (t, m) => { const st = Core.status(t, m); return `<b class="${st === 'late' || st === 'blocked' ? 'bad' : ''}">${ST[st]}</b>${st === 'done' ? '' : m.crit ? ', sur le chemin critique' : `, ${plural(m.slack, 'jour')} de marge`}`; };
-  const stepper = (id, k, v) => `<span class="step"><button type="button" data-a="step" data-id="${id}" data-v="-1" aria-label="Plus court" ${v > .1 ? '' : 'disabled'}>${ico('minus', 15)}</button><input type="text" inputmode="decimal" data-dur maxlength="7" id="${k}" value="${val(v)}" ${f('dur', id)} aria-label="Durée en jours, décimales acceptées" title="Décimales acceptées : 0,5 pour une demi-journée" autocomplete="off"><button type="button" data-a="step" data-id="${id}" data-v="1" aria-label="Plus long">${ico('plus', 15)}</button></span>`;
+  const stepper = (id, k, v, h) => `<span class="step"><button type="button" data-a="step" data-id="${id}" data-v="-1" aria-label="Plus court" ${v > .1 ? '' : 'disabled'}>${ico('minus', 15)}</button><input type="text" inputmode="decimal" data-dur maxlength="7" id="${k}" value="${val(v)}" ${f('dur', id)} aria-label="Durée en ${h ? 'heures' : 'jours'}, décimales acceptées" title="${h ? 'En centièmes d’heure : 3,5 pour 3 h 30' : 'Décimales acceptées : 0,5 pour une demi-journée'}" autocomplete="off"><button type="button" data-a="step" data-id="${id}" data-v="1" aria-label="Plus long">${ico('plus', 15)}</button></span>`;
+  /* Durée en jours ou en heures, au choix pour chaque tâche */
+  const clock = h => { const n = Math.round(h * 60); return `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`; };
+  function length(t, m, k) {
+    const h = t.u === 'h', v = Core.amount(t, m.d);
+    return `<div class="fd"><span>Durée, ${h ? 'heures' : App.days(t)}</span>${stepper(t.id, k, v, h)}${seg(k + '-u', [['j', 'Jours'], ['h', 'Heures']], h ? 'h' : 'j', 'unit', 'Unité de la durée', 'wide', `data-id="${t.id}"`)}${h ? `<small>${v % 1 ? `Soit ${clock(v)}. ` : ''}8 h par jour et par équipe.</small>` : ''}</div>`;
+  }
   /* Samedi travaillé, proposé quand la semaine du projet s'arrête le vendredi */
   const satTog = (t, id) => (App.project(t.p).days || 5) < 6 ? tog(id, Core.sat(t), 'sat', 'Travail le samedi', '', `data-id="${t.id}"`) : '';
   /* Horaire : une, deux ou trois équipes par jour, et ce que cela change à la durée */
   const turns = (t, id, cls) => seg(id, [[1, 'Journée'], [2, '2×8'], [3, '3×8']], Core.teams(t), 'turn', 'Horaire', cls, `data-id="${t.id}"`);
   function effect(t) {
     const past = Core.spent(t, App.planOf(t.p), App.now()); if (past === Infinity) return Core.done(t) ? '' : 'La fin est passée : la durée ne change pas.';
-    return App.x8(t) ? `En journée, elle durerait ${plural(Core.shift(t, 1, past).dur, 'jour')}.` : `2×8 divise ${past ? 'les jours restants' : 'la durée'} par deux, 3×8 par trois.`;
+    return App.x8(t) ? `En journée, elle durerait ${plural(Core.shift(t, 1, past).dur, 'jour')}.` : `2×8 divise ${past ? 'les jours restants' : t.u === 'h' ? 'le nombre de jours' : 'la durée'} par deux, 3×8 par trois.`;
   }
 
   /* ---------- Carte rapide : l'essentiel, sans quitter l'écran ---------- */
@@ -26,7 +32,7 @@
         ${App.crit(id, 'q-c')}
         ${m.stone ? `${tog('q-ok', Core.done(t), 'okStone', 'Jalon atteint', '', `data-id="${id}"`)}${field('Date', `<input type="date" id="q-start" value="${iso(m.s)}" ${f('start', id)}>`)}`
           : `<div class="ln"><span>Avancement</span>${App.quart(t)}</div>
-        <div class="two">${field('Début', `<input type="date" id="q-start" value="${iso(m.s)}" ${f('start', id)}>`)}${field('Durée, ' + App.days(t), stepper(id, 'q-dur', m.d))}</div>
+        <div class="two">${field('Début', `<input type="date" id="q-start" value="${iso(m.s)}" ${f('start', id)}>`)}${length(t, m, 'q-dur')}</div>
         <div class="ln"><span>Horaire</span>${turns(t, 'q-eq', '')}</div>${App.x8(t) && effect(t) ? `<p class="mut">${effect(t)}</p>` : ''}`}
         ${satTog(t, 'q-sat')}
         ${field('Pilote', `<input id="q-lead" list="people" value="${esc(t.lead)}" ${f('lead', id)} placeholder="Personne pour l’instant" autocomplete="off">`)}
@@ -34,7 +40,8 @@
     }, { cls: 'qcp', focus: false, close: o.close });
   }
   A.card = b => { const id = b.dataset.id; card(id, b); };
-  A.step = b => { const t = App.task(b.dataset.id), m = App.at(t.id); App.patchTask(t.id, { dur: Core.step(m.d, +b.dataset.v) }, 'dur' + t.id); };
+  A.step = b => { const t = App.task(b.dataset.id), m = App.at(t.id); App.patchTask(t.id, { dur: App.stepDur(t, m.d, +b.dataset.v) }, 'dur' + t.id); };
+  A.unit = b => App.patchTask(b.dataset.id, { u: b.dataset.v === 'h' ? 'h' : undefined });
   A.sat = b => App.setSat(b.dataset.id, !Core.sat(App.task(b.dataset.id)));
   A.turn = b => App.setTurn(b.dataset.id, +b.dataset.v);
   A.prog = b => App.setProg(b.dataset.id, +b.dataset.v);
@@ -52,8 +59,9 @@
   A.noteDel = b => { setNotes(b.dataset, l => l.filter(n => n.id !== b.dataset.n)); toast('Note supprimée', true); };
 
   /* ---------- Fiche complète d'une tâche ---------- */
-  const est = t => [['eo', 'Optimiste'], ['em', 'Probable'], ['ep', 'Pessimiste']].map(([k, n]) => field(n, `<input type="text" inputmode="decimal" data-dur maxlength="7" id="e-${k}-${t.id}" value="${t[k] ? val(t[k]) : ''}" ${f(k, t.id)} autocomplete="off">`)).join('');
-  const mean = t => Math.max(.1, Math.round(Core.te(t) * 10) / 10), useTe = (t, m) => Core.has3(t) && mean(t) !== m.d ? ` <button class="lk" data-a="useTe" data-id="${t.id}">Retenir ${dec(mean(t))} j</button>` : '';
+  const est = t => [['eo', 'Optimiste'], ['em', 'Probable'], ['ep', 'Pessimiste']].map(([k, n]) => field(n, `<input type="text" inputmode="decimal" data-dur maxlength="7" id="e-${k}-${t.id}" value="${t[k] ? val(Core.amount(t, t[k])) : ''}" ${f(k, t.id)} autocomplete="off">`)).join('');
+  /* Durée attendue, dans l'unité de la tâche, au dixième */
+  const mean = t => Math.max(.1, Math.round(Core.amount(t, Core.te(t)) * 10) / 10), unit = t => t.u === 'h' ? 'h' : 'j', useTe = (t, m) => Core.has3(t) && mean(t) !== Core.amount(t, m.d) ? ` <button class="lk" data-a="useTe" data-id="${t.id}">Retenir ${dec(mean(t))} ${unit(t)}</button>` : '';
   const options = (p, l, none) => `<option value="">${none}</option>` + App.groupsOf(p).map(g => { const o = l.filter(x => x.g === g.id); return o.length ? `<optgroup label="${esc(g.name)}">${o.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
   function task(id) {
     const t = App.task(id); if (!t) return null;
@@ -68,7 +76,7 @@
         ${tog('d-bl', t.blocked, 'blk', m.stone ? 'Bloqué' : 'Bloquée', '', `data-id="${id}" ${Core.done(t) ? 'disabled' : ''}`)}
         <div class="two">${field('Pilote', `<input id="d-lead" list="people" value="${esc(t.lead)}" ${f('lead', id)} autocomplete="off">`)}${field('Groupe', `<select id="d-g" ${f('g', id)}>${App.groupsOf(t.p).map(g => `<option value="${g.id}" ${g.id === t.g ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`)}</div>
       </section><section>
-        <div class="two">${m.stone ? field('Date', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`) : `${field('Début', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`)}${field('Fin', `<input type="date" id="d-end" value="${iso(m.e)}" ${f('end', id)}>`)}${field('Durée, ' + App.days(t), stepper(id, 'd-dur', m.d))}`}${field('Échéance à tenir', `<input type="date" id="d-due" value="${t.due || ''}" ${f('due', id)}>`)}</div>
+        <div class="two">${m.stone ? field('Date', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`) : `${field('Début', `<input type="date" id="d-start" value="${iso(m.s)}" ${f('start', id)}>`)}${field('Fin', `<input type="date" id="d-end" value="${iso(m.e)}" ${f('end', id)}>`)}${length(t, m, 'd-dur')}`}${field('Échéance à tenir', `<input type="date" id="d-due" value="${t.due || ''}" ${f('due', id)}>`)}</div>
         ${m.stone ? '' : `<div class="fd"><span>Horaire</span>${turns(t, 'd-eq', 'wide')}<small>${effect(t)}</small></div>`}
         ${satTog(t, 'd-sat')}
         <p class="hint" id="d-why">${why}</p>
@@ -78,7 +86,7 @@
         <div><p class="lb">Puis déclenche</p>${next.map(x => `<div class="dep n" data-key="${x.id}"><button class="lk0" data-a="fiche" data-k="task" data-id="${x.id}">${esc(x.name)}</button>${ib('x', 'Retirer le lien', `data-a="unlink" data-from="${id}" data-to="${x.id}"`, 15)}</div>`).join('')}
           <select id="d-succ" data-c="addSucc" data-id="${id}" aria-label="Ajouter une tâche suivante">${options(t.p, T.filter(x => x.id !== id && !next.includes(x) && !Core.wouldLoop(T, id, x.id)), 'Ajouter une tâche suivante')}</select></div></div></section>
       ${notes('task', t)}
-      ${m.stone ? '' : `<details class="more" id="s-est" data-raw-open><summary>Estimer la durée en trois points (PERT)</summary><div class="three">${est(t)}</div><p class="hint">${Core.has3(t) ? `Durée attendue : ${dec(mean(t))} j.${useTe(t, m)}` : 'La durée attendue et la probabilité de tenir la date en découlent.'}</p></details>`}</div>`;
+      ${m.stone ? '' : `<details class="more" id="s-est" data-raw-open><summary>Estimer la durée en trois points (PERT)</summary><div class="three">${est(t)}</div><p class="hint">${Core.has3(t) ? `Durée attendue : ${dec(mean(t))} ${unit(t)}.${useTe(t, m)}` : 'La durée attendue et la probabilité de tenir la date en découlent.'}</p></details>`}</div>`;
   }
   const taskFoot = id => { const t = App.task(id); return t ? `<span class="l">${ib('trash', 'Supprimer la tâche', `data-a="delTask" data-id="${id}"`)}</span><button class="btn sm" data-a="toKind" data-id="${id}">${t.type === 'jalon' ? 'Changer en tâche' : 'Changer en jalon'}</button><button class="btn sm" data-a="dupTask" data-id="${id}">Dupliquer</button>${U.view === 'gantt' || U.view === 'pert' ? '' : `<button class="btn sm" data-a="show" data-id="${id}">${ico('chart-gantt', 15)}Voir au Gantt</button>`}<button class="btn sm pri" data-a="closeDlg">Terminé</button>` : ''; };
 
@@ -93,7 +101,7 @@
       case 'dur': return C.dur(e);
       case 'due': return !v || okd(v) ? put({ due: v || undefined }) : App.render();
       default: {
-        const x = num(v), n = { eo: t.eo, em: t.em, ep: t.ep, [e.dataset.f]: x > 0 ? x : undefined };
+        const x = Core.typed(t, v)?.dur, n = { eo: t.eo, em: t.em, ep: t.ep, [e.dataset.f]: x };
         if ((n.eo && n.em && n.eo > n.em) || (n.em && n.ep && n.em > n.ep) || (n.eo && n.ep && n.eo > n.ep)) toast('Respectez l’ordre : optimiste, probable, pessimiste.');
         return put(n);
       }
@@ -180,13 +188,13 @@
     const l = T.filter(t => t.type !== 'jalon' && !Core.done(t)).sort((a, x) => pl.map[a.id].slack - pl.map[x.id].slack || pl.map[a.id].s - pl.map[x.id].s);
     return `<div class="fi h-${p.hue}"><div class="risk">${r.n ? `<p class="big1">${c} %</p><p>de chances de finir au plus tard le <b>${D.day(day)}</b>${p.target ? ', la fin visée' : ', la fin du planning'}.<br><span class="mut">Il y a 9 chances sur 10 de finir avant le ${D.day(pl.cal.toDay(Math.ceil(r.mean + 1.2816 * r.sd) - 1))}.</span></p>` : '<p>Donnez trois durées aux tâches critiques : la meilleure, la probable, la pire. La probabilité de tenir la date s’affichera ici.</p>'}</div>
       ${field('Fin visée', `<input type="date" id="rk-target" value="${p.target || ''}" data-c="pf" data-f="target" data-id="${id}">`, 'Sans date, le calcul porte sur la fin du planning.', 'nar')}
-      <h3>Durées, en jours ouvrés</h3><p class="mut">Commencez par le chemin critique : lui seul fait bouger la date de fin.</p>
-      ${l.map(t => { const m = pl.map[t.id]; return `<section class="es" data-key="${t.id}"><p><b>${esc(t.name)}</b><small>${m.crit ? '<span class="bad">Critique</span>' : `${plural(m.slack, 'jour')} de marge`}, durée retenue ${dec(m.d)} j${App.en(t)}${useTe(t, m)}</small></p><div class="three">${est(t)}</div></section>`; }).join('')}</div>`; } }); };
+      <h3>Durées, dans l’unité de chaque tâche</h3><p class="mut">Commencez par le chemin critique : lui seul fait bouger la date de fin.</p>
+      ${l.map(t => { const m = pl.map[t.id]; return `<section class="es" data-key="${t.id}"><p><b>${esc(t.name)}</b><small>${m.crit ? '<span class="bad">Critique</span>' : `${plural(m.slack, 'jour')} de marge`}, durée retenue ${App.durText(t, m.d)}${App.en(t)}${useTe(t, m)}</small></p><div class="three">${est(t)}</div></section>`; }).join('')}</div>`; } }); };
 
   /* ---------- Actions des fiches ---------- */
   Object.assign(A, {
-    useTe: b => { const t = App.task(b.dataset.id); App.patchTask(t.id, { dur: mean(t) }); },
-    toKind: b => { const t = App.task(b.dataset.id); App.patchTask(t.id, t.type === 'jalon' ? { type: 'tache', dur: 5 } : { type: 'jalon', dur: 0, eq: undefined, prog: Core.done(t) ? 100 : 0 }); },
+    useTe: b => { const t = App.task(b.dataset.id); App.patchTask(t.id, { dur: Core.toDays(t, mean(t)) }); },
+    toKind: b => { const t = App.task(b.dataset.id); App.patchTask(t.id, t.type === 'jalon' ? { type: 'tache', dur: 5 } : { type: 'jalon', dur: 0, eq: undefined, u: undefined, ha: undefined, prog: Core.done(t) ? 100 : 0 }); },
     dupTask: b => { const t = App.task(b.dataset.id), id = Store.uid(), l = App.tasksOf(t.p).filter(x => x.g === t.g), n = l[l.indexOf(t) + 1]; Store.commit(s => s.put('tasks/' + id, { ...t, id, name: t.name + ' (copie)', o: n ? (t.o + n.o) / 2 : t.o + 1, prog: 0, fin: undefined, upd: undefined, blocked: false, notes: [], px: undefined, py: undefined })); open('task', id); },
     delTask: b => { const n = App.task(b.dataset.id).name; App.dropTasks([b.dataset.id]); closePop(); if (UI.dlg?.key === 'fiche') closeDlg(); toast(`« ${n} » supprimée`, true); },
     delGroup: b => { const g = App.group(b.dataset.id), ids = App.tasksOf(g.p).filter(t => t.g === g.id).map(t => t.id); if (UI.dlg?.key === 'fiche') closeDlg(); Store.commit(s => { s.del('groups/' + g.id); App.dropTasks(ids); }); toast(`« ${g.name} » supprimé`, true); },
